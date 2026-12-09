@@ -20,7 +20,18 @@ export function normalizeImageOutputSettings(value = {}) {
   };
 }
 
+let pendingSettings = null;
+
+export function stageImageOutputSettings(value) {
+  pendingSettings = normalizeImageOutputSettings(value);
+}
+
+export function commitImageOutputSettings() {
+  if (pendingSettings) saveImageOutputSettings(pendingSettings);
+}
+
 export function getImageOutputSettings() {
+  if (pendingSettings) return { ...pendingSettings };
   try { return normalizeImageOutputSettings(JSON.parse(localStorage.getItem(IMAGE_OUTPUT_SETTINGS_KEY) || "{}")); }
   catch { return { ...IMAGE_OUTPUT_DEFAULTS }; }
 }
@@ -28,6 +39,7 @@ export function getImageOutputSettings() {
 export function saveImageOutputSettings(value) {
   const settings = normalizeImageOutputSettings(value);
   localStorage.setItem(IMAGE_OUTPUT_SETTINGS_KEY, JSON.stringify(settings));
+  pendingSettings = null;
   return settings;
 }
 

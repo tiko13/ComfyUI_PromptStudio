@@ -51,9 +51,11 @@ for (const body of ['<html>Proxy unavailable</html>', JSON.stringify({revision: 
     await page.getByRole('button', {name: 'Retry loading history', exact: true}).click();
     await page.waitForFunction(() => !document.querySelector('[data-chat-load-failure]'));
     assert.equal(await page.locator('#promptstudio-main-prompt').inputValue(), 'Written before history recovered');
+    await page.locator('#promptstudio-save-changes').click();
     await saved(page);
     assert.ok(fixture.chats.chats.some(c => c.mainPrompt === 'Written before history recovered'));
     await page.locator('#promptstudio-main-prompt').fill('Recovered session');
+  await page.locator('#promptstudio-save-changes').click();
     await saved(page);
     assert.ok(fixture.chats.chats.some(c => c.mainPrompt === 'Recovered session'));
   });
@@ -62,11 +64,13 @@ for (const body of ['<html>Proxy unavailable</html>', JSON.stringify({revision: 
 await scenario('Failed save survives background synchronization and explicit retry', async fixture => {
   const page = await fixture.newPage();
   await page.locator('#promptstudio-main-prompt').fill('Saved scene');
+  await page.locator('#promptstudio-save-changes').click();
   await saved(page);
   let broken = true;
   await fixture.context.route('**/promptstudio/prompt-studio/chats', route => broken
     ? route.fulfill({status: 503, json: {error: 'Synthetic save failure'}}) : route.continue());
   await page.locator('#promptstudio-main-prompt').fill('Unsaved local scene');
+  await page.locator('#promptstudio-save-changes').click();
   await saved(page);
   fixture.chats = {...fixture.chats, revision: fixture.chats.revision + 1,
     chats: fixture.chats.chats.map(c => ({...c, mainPrompt: 'Other browser scene', updatedAt: Date.now() + 10000}))};
@@ -85,7 +89,8 @@ await scenario('Failed save survives background synchronization and explicit ret
   if (await page.locator('#promptstudio-close-inspector').isVisible()) {
     await page.locator('#promptstudio-close-inspector').click();
   }
-  await page.locator('#promptstudio-mobile-toggle-chats').click();
+  const chatsToggle = page.locator('#promptstudio-mobile-toggle-chats');
+  if (await chatsToggle.getAttribute('aria-expanded') !== 'true') await chatsToggle.click();
   assert.equal(await notice.isVisible(), true);
   assert.equal(await notice.evaluate(el => el.scrollWidth <= el.clientWidth), true);
   const scan = await new AxeBuilder({page}).include('[data-chat-save-failure]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
@@ -113,6 +118,7 @@ await scenario('Invalid save acknowledgement retains Image and Video drafts', as
   await saved(page);
   await fixture.context.route('**/promptstudio/prompt-studio/chats', route => route.fulfill({status: 200, json: {}}));
   await page.locator('#promptstudio-main-prompt').fill('Draft needing an acknowledgement');
+  await page.locator('#promptstudio-save-changes').click();
   await saved(page);
   await page.locator('[data-chat-save-failure]').waitFor();
   const draft = await page.evaluate(async () => {

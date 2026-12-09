@@ -12,7 +12,7 @@ try {
     await route.fulfill({response,body:await response.text()+'\napi.queuePrompt=async(_,snapshot)=>{(window.adapterQueued ||= []).push(structuredClone(snapshot));return {prompt_id:"adapter-test-"+window.adapterQueued.length};};'});
   });
   const catalog={adapters:[
-    {name:'MiniMax3/style.safetensors',category:'loras',kind:'lora',modalities:[],tokens:0},
+    {name:'MiniMax3/styles/cinema/style.safetensors',category:'loras',kind:'lora',modalities:[],tokens:0},
     {name:'MiniMax3/hero.safetensors',category:'refmods',kind:'refmod',modalities:['image'],tokens:256},
     {name:'MiniMax3/actor.safetensors',category:'loras',kind:'reflora',modalities:['image','audio'],tokens:400},
     {name:'Image/wrong-style.safetensors',category:'loras',kind:'lora',modalities:[],tokens:0},
@@ -25,9 +25,12 @@ try {
   const loras=panel.getByRole('combobox',{name:'Add LoRAs',exact:true});
   await loras.fill('wrong');
   assert.equal(await panel.getByRole('option').count(),0);
-  await loras.fill('style'); await loras.press('ArrowDown'); await loras.press('Enter');
-  await panel.getByRole('spinbutton',{name:'MiniMax3/style.safetensors LoRA strength'}).fill('0.65');
-  await panel.getByRole('spinbutton',{name:'MiniMax3/style.safetensors LoRA strength'}).press('Tab');
+  await loras.fill('');
+  await panel.getByRole('treeitem',{name:'styles',exact:true}).hover();
+  await panel.getByRole('treeitem',{name:'cinema',exact:true}).hover();
+  await panel.getByRole('treeitem',{name:'style.safetensors (lora)',exact:true}).click();
+  await panel.getByRole('spinbutton',{name:'MiniMax3/styles/cinema/style.safetensors LoRA strength'}).fill('0.65');
+  await panel.getByRole('spinbutton',{name:'MiniMax3/styles/cinema/style.safetensors LoRA strength'}).press('Tab');
   const refs=panel.getByRole('combobox',{name:'Add RefMods / RefLoRAs',exact:true});
   await refs.fill('wrong');
   assert.equal(await panel.getByRole('option').count(),0);
@@ -39,10 +42,10 @@ try {
   await panel.getByRole('spinbutton',{name:'MiniMax3/actor.safetensors LoRA strength'}).press('Tab');
   await page.evaluate(()=>window.adapterTest.persistProjects({immediate:true}));
   await page.reload(); await page.waitForFunction(()=>window.studioReady); await attachVideo(page);
-  assert.equal(await panel.getByRole('spinbutton',{name:'MiniMax3/style.safetensors LoRA strength'}).inputValue(),'0.65');
+  assert.equal(await panel.getByRole('spinbutton',{name:'MiniMax3/styles/cinema/style.safetensors LoRA strength'}).inputValue(),'0.65');
   assert.equal(await panel.getByRole('spinbutton',{name:'MiniMax3/actor.safetensors LoRA strength'}).inputValue(),'0.35');
   assert.equal(await panel.locator('.promptstudio-lora-row').first().evaluate(node => getComputedStyle(node).display), 'grid');
-  assert.equal(await panel.getByRole('spinbutton',{name:'MiniMax3/style.safetensors LoRA strength'}).evaluate(node => getComputedStyle(node).borderRadius), '7px');
+  assert.equal(await panel.getByRole('spinbutton',{name:'MiniMax3/styles/cinema/style.safetensors LoRA strength'}).evaluate(node => getComputedStyle(node).borderRadius), '7px');
   if (process.env.ADAPTER_SCREENSHOT) await panel.screenshot({path:process.env.ADAPTER_SCREENSHOT});
   await page.setViewportSize({width:390,height:844});
   await page.locator('#psvstudio-mobile-inspector').click();

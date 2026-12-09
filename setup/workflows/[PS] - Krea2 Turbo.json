@@ -230,10 +230,7 @@
         "value": "",
         "width": null,
         "height": null,
-        "seed": null,
-        "string_b": "",
-        "clip_name": null,
-        "vae_name": null
+        "string_b": ""
       }
     },
     {

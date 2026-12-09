@@ -24,9 +24,9 @@ try {
   const selected = () => page.evaluate(() => Object.fromEntries(['create','edit','upscale'].map(kind =>
     [`${kind}WorkflowId`,document.querySelector(`#promptstudio-${kind}-workflow`).value])));
   const flush = () => page.evaluate(async () => {
-    const m = await import('/extensions/ComfyUI_PromptStudio/js/prompt_studio.js');
+    document.querySelector("#promptstudio-save-changes").click();
     const {state} = await import('/extensions/ComfyUI_PromptStudio/js/prompt-studio/core/state.js');
-    m.saveChats({immediate:true}); await state.chatSaveChain;
+    await state.chatSaveChain;
   });
   assert.deepEqual(await selected(),selections('b'),'Startup restores all saved choices');
   await page.evaluate(async () => {

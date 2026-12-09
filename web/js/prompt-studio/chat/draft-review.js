@@ -1,6 +1,6 @@
 import { installDialogFocus } from '../ui/dialog-focus.js';
 
-const ignored = new Set(['updatedAt', 'createdAt', 'updated_at', 'created_at', 'currentPrompt', 'mainPromptDirty', 'finalPromptManuallyEdited']);
+const ignored = new Set(['updatedAt', 'createdAt', 'updated_at', 'created_at', 'currentPrompt', 'mainPromptDirty', 'finalPromptManuallyEdited', 'messageWindow']);
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
 const comparable = value => Array.isArray(value) ? value.map(comparable) : object(value)
   ? Object.fromEntries(Object.keys(value).filter(key => !ignored.has(key)).sort().map(key => [key, comparable(value[key])])) : value;
@@ -93,8 +93,20 @@ export async function archiveDraft(outbox, key, draft) {
 
 export async function showDraftReviews({ container, outbox, key, differences, apply }) {
   if (!container) return;
-  const archives = (await outbox.list()).filter(record => record.key.startsWith(`${key}:review:`));
-  for (const archive of archives) {
+  const prefix = `${key}:review:`;
+  // Listing the sidebar must not deserialize archived conversations.
+  const archives = outbox.keys
+    ? (await outbox.keys()).filter(id => id.startsWith(prefix)).map(key => ({ key }))
+    : (await outbox.list()).filter(record => record.key.startsWith(prefix));
+  let group = container.querySelector('[data-draft-group]');
+  if (archives.length > 1 && !group) {
+    group = container.ownerDocument.createElement('details');
+    group.dataset.draftGroup = 'true';
+    group.append(container.ownerDocument.createElement('summary'), ...container.querySelectorAll('[data-draft-review]'));
+    container.prepend(group);
+  }
+  if (group) group.firstElementChild.textContent = `${archives.length} unsaved drafts`;
+  for (let archive of archives) {
     if ([...container.querySelectorAll('[data-draft-review]')].some(node => node.dataset.draftReview === archive.key)) continue;
     const element = (tag, text) => { const node = container.ownerDocument.createElement(tag); if (text !== undefined) node.textContent = text; return node; };
     const button = (text, run) => {
@@ -104,9 +116,19 @@ export async function showDraftReviews({ container, outbox, key, differences, ap
     };
     const notice = element('div'); notice.dataset.draftReview = archive.key; notice.setAttribute('role', 'status');
     notice.style.cssText = 'padding:10px;border:1px solid #777;border-radius:8px;margin:8px 0;overflow-wrap:anywhere';
-    const date = new Date(archive.draftSavedAt || archive.saved_at).toLocaleString();
-    const status = element('p', `Unsaved draft from ${date}. Review its changes or dismiss it.`);
-    const dismiss = async () => { await outbox.remove(archive.key); notice.remove(); };
+    const savedAt = archive.draftSavedAt || archive.saved_at || Number(archive.key.slice(prefix.length).split(':')[0]);
+    const date = savedAt ? new Date(savedAt).toLocaleString() : "";
+    const status = element('p', `Unsaved draft${date ? ' from ' + date : ''}. Review its changes or dismiss it.`);
+    const dismiss = async () => {
+      await outbox.remove(archive.key);
+      const parent = notice.closest('[data-draft-group]');
+      notice.remove();
+      if (parent) {
+        const remaining = parent.querySelectorAll('[data-draft-review]');
+        if (remaining.length <= 1) parent.replaceWith(...remaining);
+        else parent.firstElementChild.textContent = `${remaining.length} unsaved drafts`;
+      }
+    };
     const view = button('View draft', async () => {
       // Standalone Studio adopts this notice from its opener or hidden iframe.
       // Resolve the visible document when clicked, not when the notice was built.
@@ -125,6 +147,12 @@ export async function showDraftReviews({ container, outbox, key, differences, ap
         finally { pending = false; dialog.querySelectorAll('button').forEach(node => { node.disabled = false; }); }
       };
       const refresh = async ({ removeResolved = false } = {}) => {
+        if (outbox.keys) {
+          message.textContent = 'Loading draft…';
+          const stored = await outbox.get(archive.key);
+          if (!stored) { await dismiss(); dialog.close(); return; }
+          archive = stored;
+        }
         const items = (await differences(archive)).filter(item => !(archive.dismissed || []).includes(item.id));
         list.replaceChildren();
         if (!items.length && removeResolved) await dismiss();
@@ -154,7 +182,7 @@ export async function showDraftReviews({ container, outbox, key, differences, ap
           list.append(card);
         }
       };
-      dialog.append(element('h2', 'Review unsaved draft'), element('p', `Draft from ${date}`), message,
+      dialog.append(element('h2', 'Review unsaved draft'), element('p', date ? `Draft from ${date}` : ''), message,
         button('Refresh differences', () => act(refresh)), list,
         button('Dismiss draft', () => act(async () => { await dismiss(); dialog.close(); })),
         button('Close', () => dialog.close()));
@@ -167,6 +195,7 @@ export async function showDraftReviews({ container, outbox, key, differences, ap
     notice.append(status, view, button('Dismiss', async () => {
       try { await dismiss(); } catch (error) { status.textContent = error.message; }
     }));
-    container.prepend(notice);
+    if (group) group.append(notice);
+    else container.prepend(notice);
   }
 }

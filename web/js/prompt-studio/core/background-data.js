@@ -11,7 +11,6 @@ export function processData(method, value) {
     return JSON.stringify({...snapshot,...fields,partial:true,
       chats:snapshot.chats.filter(chat => acknowledged[chat.id] !== JSON.stringify(chat))});
   }
-  if (method === 'records') return value.map(record => [record.id, JSON.stringify(record)]);
   if (method === 'project-store') {
     const baseline = new Map(value.base.map(project => [project.id, JSON.stringify(project)]));
     const ids = new Set(value.projects.map(project => project.id));

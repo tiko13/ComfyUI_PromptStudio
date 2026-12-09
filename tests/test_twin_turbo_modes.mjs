@@ -35,6 +35,8 @@ test("shared Image and Video status treats instruct variants as non-thinking", (
     const enabled = thinkingModeEnablesReasoning(mode);
     assert.equal(enabled, thinking.includes(mode));
     assert.equal(llmActivityLabel({}, enabled), enabled ? "Thinking / processing" : "Processing");
+    assert.equal(llmActivityLabel({generation_phase: "thinking"}, enabled), enabled ? "Thinking" : "Processing");
+    assert.equal(llmActivityLabel({generation_phase: "thinking_or_generating"}, enabled), enabled ? "Thinking / processing" : "Processing");
   }
 });
 

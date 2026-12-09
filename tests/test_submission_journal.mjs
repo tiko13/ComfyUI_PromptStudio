@@ -42,6 +42,32 @@ test('failed checkpoints reject and unrelated tab records are retained',async()=
   await assert.rejects(journal.checkpoint({id:'chat'},{id:'job'}),/quota/);
 });
 
+test('preserves a finished image despite a newer timestamp on stale recovery intent', async () => {
+  const outbox = storage(), journal = createSubmissionJournal('image', 'messages', {outbox, prefix:'tab:'});
+  const finished = {id:'job', updatedAt:10, generationState:'complete', images:[{filename:'saved.webp'}]};
+  await journal.checkpoint({id:'owner'}, {id:'job', updatedAt:20});
+  const owners = [{id:'owner', messages:[finished]}];
+  assert.equal(await journal.restore(owners), false);
+  await journal.checkpoint(owners[0], finished);
+  owners[0].messages = [{id:'job', generationState:'error', updatedAt:30}];
+  assert.equal(await journal.restore(owners), true);
+  assert.deepEqual(owners[0].messages[0], finished);
+  await journal.acknowledge(owners);
+  assert.equal(outbox.records.size, 0);
+});
+
+test('a saved output outside the loaded page settles its checkpoint without appending an error', async () => {
+  const outbox = storage(), journal = createSubmissionJournal('image','messages',{outbox,prefix:'tab:'});
+  await journal.checkpoint({id:'chat'}, {id:'old', updatedAt:10});
+  const chat = {id:'chat', messages:[]};
+  assert.equal(await journal.restore([chat], undefined, undefined, async (owner, id) => {
+    assert.equal(owner, chat);
+    return {id, images:[{filename:'saved.png'}], updatedAt:9};
+  }), false);
+  assert.deepEqual(chat.messages, []);
+  assert.equal(outbox.records.size, 0);
+});
+
 test('recovery does not recreate an explicitly deleted saved owner or acknowledge on read failure',async()=>{
   const outbox=storage(), options={outbox,prefix:'tab:'};
   await createSubmissionJournal('image','messages',options).checkpoint({id:'deleted'},{id:'job'},true);

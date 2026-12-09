@@ -1,4 +1,4 @@
-import { getImageOutputSettings, saveImageOutputSettings, isImageOutputNode } from "../settings/image-output.js";
+import { getImageOutputSettings, stageImageOutputSettings, isImageOutputNode } from "../settings/image-output.js";
 
 export function updateImageOutputWorkflowNotice(container, workflows = []) {
   const notice = container?.querySelector("[data-output-workflow-notice]");
@@ -34,7 +34,7 @@ export function mountImageOutputSettings(container, workflows = []) {
     </div>
     <p data-output-help></p>
     <p data-output-workflow-notice role="status" hidden></p>
-    <details class="promptstudio-image-output-about"><summary>How overrides work</summary><p>Saved automatically in this browser. Applies to Save as WebP Conditional and Intermediate / Choice nodes on future generations. Enable <strong>force</strong> on a node to keep its settings. Exact replays retain saved settings.</p></details>
+    <details class="promptstudio-image-output-about"><summary>How overrides work</summary><p>Saved when you submit or explicitly save changes. Applies to Save as WebP Conditional and Intermediate / Choice nodes on future generations. Enable <strong>force</strong> on a node to keep its settings. Exact replays retain saved settings.</p></details>
     <p data-output-error role="status" hidden></p>`;
   function refresh() {
     const settings = getImageOutputSettings();
@@ -56,7 +56,7 @@ export function mountImageOutputSettings(container, workflows = []) {
     if (!control) return;
     const error = section.querySelector("[data-output-error]");
     try {
-      saveImageOutputSettings({ ...getImageOutputSettings(), [control.dataset.output]: control.type === "checkbox" ? control.checked : control.value });
+      stageImageOutputSettings({ ...getImageOutputSettings(), [control.dataset.output]: control.type === "checkbox" ? control.checked : control.value });
       error.hidden = true;
       refresh();
     } catch (exception) {

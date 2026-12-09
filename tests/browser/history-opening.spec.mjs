@@ -37,9 +37,10 @@ for(const width of [1366,1024,390]){
    await page.waitForFunction(()=>!document.querySelector('.promptstudio-main').inert);
    await atEnd('#promptstudio-history');
    // Reader intent cancels deferred frame/image follow-to-end callbacks.
+   const anchorId = await history.locator('[data-message-id]').first().getAttribute('data-message-id');
    await history.evaluate(n=>{n.scrollTo({top:100,behavior:'instant'});n.dispatchEvent(new Event('scroll'));});
    releases.two();
-   await history.locator('img').first().evaluate(n=>n.decode());
+   await history.locator(`[data-message-id="${anchorId}"] img`).evaluate(n=>n.decode());
    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
    assert.ok(await history.evaluate(n=>n.scrollHeight-n.scrollTop-n.clientHeight)>1000,'Late images must not pull the reader back down');
    await page.locator('#promptstudio-mobile-toggle-chats').click();

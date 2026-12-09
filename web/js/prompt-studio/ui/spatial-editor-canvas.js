@@ -20,23 +20,28 @@ export function bindSpatialCanvas({canvas, viewport, ownerDocument, getState, sn
     event.preventDefault(); canvas.focus({preventScroll: true});
     const rect = canvas.getBoundingClientRect();
     const start = {x: clamp((event.clientX - rect.left) / rect.width, 0, 1), y: clamp((event.clientY - rect.top) / rect.height, 0, 1)};
-    const hit = event.target.closest(".ps-spatial-box"), edge = event.target.dataset.edge || "";
+    const hit = event.target.closest(".ps-spatial-box"), edge = event.shiftKey ? "" : event.target.dataset.edge || "";
     const before = panning ? null : snapshot();
     const drawing = !panning && state.tool === "draw" && !edge;
     let item = hit && !drawing ? state.draft.elements.find(e => e.id === hit.dataset.id) : null;
     if (!panning && !drawing && !edge) {
       const underPointer = hits(state, start), index = underPointer.findIndex(e => e.id === state.selected);
-      // Retain a chosen lower layer for dragging; Alt-click deliberately cycles.
-      item = event.altKey ? underPointer[(index + 1) % underPointer.length] : underPointer[index] || underPointer[0];
+      // Selection never changes depth: ordinary gestures target the foreground.
+      item = event.altKey ? underPointer[(index + 1) % underPointer.length] : underPointer[0];
     }
-    if (!panning && !item && !drawing) {select(""); refreshSelection(); return;}
+    if (!panning && !item && !drawing) {if (!event.shiftKey) {select(""); refreshSelection();} return;}
     if (drawing && state.draft.elements.length >= 64) return;
-    if (item && !panning && item.id !== state.selected) {select(item.id); refreshSelection();}
+    if (item && !panning && (event.shiftKey || item.id !== state.selected)) {select(item.id, event.shiftKey, true); refreshSelection();}
+    if (item && !panning && !getState().selectedIds.includes(item.id)) return;
+    const moving = !panning && !drawing && !edge ? getState().draft.elements.filter(e => getState().selectedIds.includes(e.id)).map(item => ({
+      item, original: {...item}, box: [...canvas.children].find(b => b.dataset.id === item.id),
+    })) : [];
     gesture = {before, item, original: item ? {...item} : null, start, rect, edge, drawing, panning,
+      moving, additive: event.shiftKey,
       box: item ? [...canvas.children].find(b => b.dataset.id === item.id) : null,
       layoutWidth: canvas.clientWidth, layoutHeight: canvas.clientHeight,
       pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY, pan: {...state.pan}, nextPan: {...state.pan}, moved: false};
-    if (gesture.box && !edge && !panning) gesture.box.style.willChange = "transform";
+    for (const entry of moving) if (entry.box) entry.box.style.willChange = "transform";
     viewport.setPointerCapture(event.pointerId);
   }
   function paint() {
@@ -45,7 +50,7 @@ export function bindSpatialCanvas({canvas, viewport, ownerDocument, getState, sn
     if (g.panning) {pan(g.nextPan); return;}
     if (!g.box) return;
     if (!g.edge && !g.drawing) {
-      g.box.style.transform = `translate(${(g.item.x - g.original.x) * g.layoutWidth}px, ${(g.item.y - g.original.y) * g.layoutHeight}px)`;
+      for (const {item, original, box} of g.moving) if (box) box.style.transform = `translate(${(item.x - original.x) * g.layoutWidth}px, ${(item.y - original.y) * g.layoutHeight}px)`;
     } else {
       Object.assign(g.box.style, {left: `${g.item.x * 100}%`, top: `${g.item.y * 100}%`, width: `${g.item.width * 100}%`, height: `${g.item.height * 100}%`});
     }
@@ -75,8 +80,10 @@ export function bindSpatialCanvas({canvas, viewport, ownerDocument, getState, sn
       if (g.edge.includes("s")) bottom = clamp(o.y + o.height + dy, top + minHeight, 1);
       Object.assign(g.item, {x: left, y: top, width: right - left, height: bottom - top});
     } else {
-      g.item.x = clamp(g.original.x + dx, 0, 1 - g.item.width);
-      g.item.y = clamp(g.original.y + dy, 0, 1 - g.item.height);
+      const originals = g.moving.map(entry => entry.original);
+      const moveX = clamp(dx, -Math.min(...originals.map(e => e.x)), 1 - Math.max(...originals.map(e => e.x + e.width)));
+      const moveY = clamp(dy, -Math.min(...originals.map(e => e.y)), 1 - Math.max(...originals.map(e => e.y + e.height)));
+      for (const {item, original} of g.moving) {item.x = original.x + moveX; item.y = original.y + moveY;}
     }
     schedulePaint();
   }
@@ -86,10 +93,14 @@ export function bindSpatialCanvas({canvas, viewport, ownerDocument, getState, sn
     if (!abort) paint(); // Commit the last event even if pointerup precedes the frame.
     gesture = null;
     if (g.box) {g.box.style.transform = ""; g.box.style.willChange = "";}
+    for (const {box} of g.moving) if (box) {box.style.transform = ""; box.style.willChange = "";}
     if (viewport.hasPointerCapture(g.pointerId)) viewport.releasePointerCapture(g.pointerId);
     if (g.panning) {if (abort) pan(g.pan); return;}
     if (abort || (g.drawing && (!g.item || g.item.width * g.rect.width < 4 || g.item.height * g.rect.height < 4))) cancel(g.before);
-    else finish(g.before, Boolean(g.item && (g.drawing || ["x", "y", "width", "height"].some(key => g.item[key] !== g.original[key]))));
+    else {
+      if (!g.moved && !g.additive && g.item && getState().selectedIds.length > 1) {select(g.item.id); refreshSelection();}
+      finish(g.before, Boolean(g.item && (g.drawing || ["x", "y", "width", "height"].some(key => g.item[key] !== g.original[key]))));
+    }
   }
   const up = event => {if (gesture?.pointerId === event.pointerId) end();};
   const cancelled = event => {if (gesture?.pointerId === event.pointerId) end(true);};

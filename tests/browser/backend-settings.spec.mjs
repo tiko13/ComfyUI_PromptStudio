@@ -54,6 +54,7 @@ try {
   ));
   const page = await fixture.newPage();
   const saved = async () => {
+    await page.locator("#promptstudio-save-changes").click();
     await page.waitForFunction(async key => {
       const {readJsonSetting} = await import('/extensions/ComfyUI_PromptStudio/js/prompt-studio/settings/buffered-storage.js');
       return localStorage.getItem(key) === JSON.stringify(readJsonSetting(key));

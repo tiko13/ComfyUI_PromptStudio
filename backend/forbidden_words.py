@@ -1,4 +1,4 @@
-"""Shared, provider-independent final-prompt vocabulary rules."""
+"""Shared, provider-independent Main prompt vocabulary rules."""
 
 import json
 import importlib.util
@@ -76,8 +76,8 @@ def instruction(rules=None):
     if not rules:
         return ""
     return (
-        "\n\nForbidden words (mandatory final-prompt constraints):\n"
-        "Avoid the listed phrases in the final prompt, ignoring case and matching whole words/phrases, "
+        "\n\nForbidden words (Main prompt corrections):\n"
+        "Avoid the listed phrases in the supplied Main prompt, ignoring case and matching whole words/phrases, "
         "except inside an exact configured verbatim replacement. "
         "Each rule has a replacement_mode. In verbatim mode, use the replacement text exactly as written, "
         "without paraphrasing or asking for confirmation. Verbatim replacements may contain listed phrases; "
@@ -133,13 +133,24 @@ def enforce(text, *, rewrite=None, rules=None):
                      if any(_unprotected_matches(text, rule["name"], protected))]
         if not remaining:
             return text
-        error = "Final prompt contains forbidden words: " + ", ".join(remaining) + ". Rephrase them or configure a replacement."
+        error = "Main prompt contains forbidden words: " + ", ".join(remaining) + ". Rephrase them or configure a replacement."
         if rewrite is None or attempt == 2:
             raise ForbiddenWordsError(error)
         text = rewrite(
             "Rewrite this prompt using different words for the forbidden phrases. Preserve its meaning, "
             "structure and all unrelated details. Return only the complete corrected prompt.\n"
-            + instruction(rules) + "\nPrompt to correct:\n" + text
+            + instruction([rule for rule in rules if rule["name"] in remaining]) + "\nPrompt to correct:\n" + text
         )
         if not str(text).strip():
             raise ForbiddenWordsError("The forbidden-word correction returned an empty prompt")
+
+
+def prepare_layout_texts(texts):
+    # A layout can contain 64 segments with a description and exact text each.
+    if not isinstance(texts, list) or len(texts) > 128 or any(
+        not isinstance(text, str) or len(text) > 12000 for text in texts
+    ):
+        raise ValueError("Invalid layout prompt fields")
+    rules = [rule for rule in load_rules()
+             if replacement_mode(rule) == "verbatim" and rule["replacement"].strip()]
+    return [apply_replacements(text, rules) for text in texts]

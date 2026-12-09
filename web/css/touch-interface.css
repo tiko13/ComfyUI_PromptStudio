@@ -35,9 +35,17 @@ dialog.studio-privacy-guard a { display: inline-block; padding: 12px; color: inh
   --studio-glass-shadow: inset 0 1px 0 #ffffff12, 0 8px 24px #0003;
 }
 @supports ((backdrop-filter: blur(16px)) or (-webkit-backdrop-filter: blur(16px))) {
-  :is(#promptstudio-prompt-studio, .psvstudio-app, dialog[class*="psvstudio-"], body.promptstudio-popout-body) {
-    --studio-glass-fill: rgba(30,32,43,.88);
-    --studio-glass-filter: blur(20px) saturate(135%);
+  @media (pointer: fine) {
+    :is(#promptstudio-prompt-studio, .psvstudio-app, dialog[class*="psvstudio-"], body.promptstudio-popout-body) {
+      --studio-glass-fill: rgba(30,32,43,.88);
+      --studio-glass-filter: blur(20px) saturate(135%);
+    }
+  }
+}
+@media (pointer: coarse) {
+  #promptstudio-prompt-studio .promptstudio-generation-progress-fill { transition: none; }
+  #promptstudio-prompt-studio .promptstudio-generation-progress-track[data-indeterminate="true"] .promptstudio-generation-progress-fill {
+    animation: none;
   }
 }
 .studio-compact-disclosure, .studio-disclosure-content { display: contents; }

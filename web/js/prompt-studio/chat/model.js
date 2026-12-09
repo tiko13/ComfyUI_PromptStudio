@@ -118,7 +118,6 @@ function normalizeStudioSettings(value, fallback = getSettings()) {
     auto_generate: checked("auto_generate"),
     auto_advance_source: checked("auto_advance_source"),
     use_latest_image_context: checked("use_latest_image_context"),
-    image_scale: numeric("image_scale", 10, 100),
     resolution_aspect_ratio: RESOLUTION_ASPECT_RATIOS.includes(text("resolution_aspect_ratio"))
       ? text("resolution_aspect_ratio")
       : SETTINGS_DEFAULTS.resolution_aspect_ratio,
@@ -158,7 +157,6 @@ function newChatStudioSettings(value = getSettings()) {
     auto_generate: previous.auto_generate,
     auto_advance_source: previous.auto_advance_source,
     use_latest_image_context: previous.use_latest_image_context,
-    image_scale: previous.image_scale,
     generation_action: "create",
     lora_selections: previous.lora_selections,
     model_selections: previous.model_selections,
@@ -182,6 +180,7 @@ function isEmptyChat(chat) {
     || String(version?.finalPrompt || "").trim()
   ))) return false;
   return !(chat.messages || []).length
+    && !chat.messageWindow?.remaining
     && !(chat.consultMessages || []).length
     && !Number(chat.consultClearedAt || 0)
     && !chat.selectedSource
@@ -270,6 +269,7 @@ function normalizeStoredControlsFingerprint(value, settings) {
   if (!String(value || "").trim()) return "";
   const parsed = studioSettingsFromControlsFingerprint(value);
   if (!parsed.schema) return controlsFingerprintFromSettings(settings);
+  if (parsed.schema === "current-8" && JSON.parse(value).length === RENDER_CONTROL_SETTINGS.length + 1) return value;
   return controlsFingerprintFromSettings(settings, parsed.values);
 }
 
@@ -416,7 +416,7 @@ function normalizeChat(chat) {
   const createdAt = normalizedAt(chat?.createdAt, normalizedAt(chat?.updatedAt, now));
   const updatedAt = normalizedAt(chat?.updatedAt, createdAt);
   const messages = Array.isArray(chat?.messages)
-    ? chat.messages.map((message) => ({
+    ? [...(chat.trackedMessages || []), ...chat.messages].map((message) => ({
         id: String(message?.id || makeId()),
         role: ["user", "assistant", "system"].includes(message?.role) ? message.role : "system",
         text: String(message?.text || ""),
@@ -553,6 +553,10 @@ function normalizeChat(chat) {
       : null,
     studioSettings,
     messages,
+    ...(chat?.messageWindow ? {messageWindow: {
+      ...chat.messageWindow,
+      trackedIds: chat.trackedMessages?.map(message => message.id) || chat.messageWindow.trackedIds || [],
+    }} : {}),
     consultClearedAt,
     consultMessages,
     consultPendingJob: chat?.consultPendingJob && typeof chat.consultPendingJob === "object"

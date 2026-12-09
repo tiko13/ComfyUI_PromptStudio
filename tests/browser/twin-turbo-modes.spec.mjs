@@ -42,7 +42,49 @@ try {
       assert.equal(actual.video.temperature, thinking ? 1 : 0.7);
     }
   }
-  await page.locator('#promptstudio-thinking').selectOption('Instruct Spoon');
+  const consultToggle = page.locator('#promptstudio-toggle-consult');
+  const settingsToggle = page.locator('#promptstudio-consult-toggle-generation-settings');
+  const consultMode = page.locator('#promptstudio-consult-thinking');
+  const mainMode = page.locator('#promptstudio-thinking');
+  const requests = [];
+  await page.route('**/promptstudio/prompt-studio/chat', route => {
+    requests.push(route.request().postDataJSON());
+    return route.fulfill({json:{message:`Consult reply ${requests.length}`}});
+  });
+  await consultToggle.click();
+  await settingsToggle.click();
+  assert.deepEqual(await consultMode.locator('option').evaluateAll(options => options.map(o => o.value)), ['', ...modes]);
+  assert.equal(await consultMode.inputValue(), '');
+  await mainMode.selectOption('Medium');
+  assert.equal(await consultMode.locator('option:checked').textContent(), 'Use main setting (Medium)');
+  await consultMode.selectOption('Instruct Spoon');
+  await mainMode.selectOption('XHigh');
+  assert.equal(await consultMode.inputValue(), 'Instruct Spoon');
+  await page.locator('#promptstudio-consult-back').click();
+  await page.locator('#promptstudio-consult-input').fill('Suggest a lighting setup');
+  await page.locator('#promptstudio-consult-send').click();
+  await page.getByText('Consult reply 1', {exact:true}).waitFor();
+  assert.equal(requests[0].thinking_mode, 'Instruct Spoon');
+  assert.equal(requests[0].temperature, profile.temperature);
+  assert.equal(await mainMode.inputValue(), 'XHigh');
+  assert.equal(await page.evaluate(() => window.twinModeTest.selectedLlamacppGenerationSettings().thinking_mode), 'XHigh');
+  if (videoEnabled) assert.equal(await page.evaluate(() => window.twinVideoSettings().thinking_mode), 'XHigh');
+  await settingsToggle.click();
+  assert.equal(await consultMode.inputValue(), 'Instruct Spoon');
+  await consultMode.selectOption('');
+  await page.getByRole('button', {name:'Regenerate answer'}).click();
+  await page.getByText('Consult reply 2', {exact:true}).waitFor();
+  assert.equal(requests[1].thinking_mode, 'XHigh');
+  assert.equal(requests[1].temperature, profile.thinking_temperature);
+  await consultMode.selectOption('Disabled');
+  await page.locator('#promptstudio-consult-close').click();
+  await consultToggle.click();
+  await settingsToggle.click();
+  assert.equal(await consultMode.locator('option:checked').textContent(), 'Use main setting (XHigh)');
+  await page.locator('#promptstudio-consult-close').click();
+
+  await mainMode.selectOption('Instruct Spoon');
+  await page.locator('#promptstudio-save-changes').click();
   await page.evaluate(async () => {
     const {state} = await import('/extensions/ComfyUI_PromptStudio/js/prompt-studio/core/state.js');
     await state.chatSaveChain;
@@ -110,6 +152,7 @@ try {
   });
   assert.equal(await page.locator('#promptstudio-thinking option[value="Disabled"]').count(), 0);
   assert.equal(await page.locator('#promptstudio-thinking').inputValue(), 'High');
+  await page.evaluate(() => document.querySelector('#promptstudio-save-changes').click());
   await page.evaluate(async () => {
     const {state} = await import('/extensions/ComfyUI_PromptStudio/js/prompt-studio/core/state.js');
     await state.chatSaveChain;

@@ -6,11 +6,11 @@ import {createFeatureController} from '../web/js/prompt-studio/ui/feature-contro
 import {createImageGenerationProgressController} from '../web/js/prompt-studio/ui/generation-progress-controller.js';
 import {createImageFocusController} from '../web/js/prompt-studio/ui/focus-controller.js';
 
-const shared = new URL('../web/js/prompt-studio/ui/feature-controller.js', import.meta.url).href;
+const shared = new URL('../web/js/prompt-studio/', import.meta.url).href;
 async function videoModule(name) {
   const source = await readFile(new URL(`../../PromptStudio_Video/web/js/controllers/${name}.js`, import.meta.url), 'utf8');
-  return import('data:text/javascript;base64,' + Buffer.from(source.replace(
-    '/extensions/ComfyUI_PromptStudio/js/prompt-studio/ui/feature-controller.js', shared,
+  return import('data:text/javascript;base64,' + Buffer.from(source.replaceAll(
+    '/extensions/ComfyUI_PromptStudio/js/prompt-studio/', shared,
   )).toString('base64'));
 }
 function events() {

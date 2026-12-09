@@ -195,15 +195,72 @@ export function normalizePromptAgentIteration(value, fallbackIndex = 0) {
   };
 }
 
-export function normalizePromptAgentConversationContext(value) {
+// Build request-only history from the saved card. Never include conversationContext
+// itself: a continued run can already have an earlier card in its frozen snapshot.
+export function promptAgentHistory(agent, { includeImages = false } = {}) {
+  if (!agent) return [];
+  const clip = (value, limit) => {
+    const text = String(value || "");
+    return text.length > limit ? text.slice(0, limit - 1) + "…" : text;
+  };
+  const best = agent.iterations.find(item => item.id === agent.bestIterationId);
+  const iterations = [...new Set([best, ...agent.iterations.slice().reverse()].filter(Boolean))];
+  const brief = [`Previous Prompt agent goal: ${clip(agent.goal, 4000)}`];
+  const refinements = agent.feedback.map(item => item.text).join("\n");
+  if (refinements) brief.push(`User refinements: ${refinements.slice(-2000)}`);
+  const images = [];
+  const attached_images = [];
+  if (includeImages) {
+    for (const iteration of [best, agent.iterations.at(-1)]) {
+      const image = iteration?.generation?.images[0];
+      if (!image || images.some(item => item.filename === image.filename && item.subfolder === image.subfolder && item.type === image.type)) continue;
+      images.push(image);
+      attached_images.push({label: `Saved output from iteration ${iteration.index}`, purpose: "generated result", filename: image.filename});
+    }
+  }
+  const report = [`Saved Prompt agent run: ${agent.status}. Iterations: ${agent.iterations.length}.`];
+  if (agent.error) report.push(`Error: ${clip(agent.error, 400)}`);
+  if (agent.references.length) report.push("References: " + agent.references.map(item => `${item.image.filename} (${item.purpose})`).join(", "));
+  if (agent.rubric) {
+    const {summary, criteria, forbidden, reference_notes} = agent.rubric;
+    report.push(`Rubric: ${clip(summary, 600)}\nCriteria: ${clip(criteria.map(item => item.description).join("; "), 700)}`);
+    if (forbidden.length) report.push("Avoid: " + clip(forbidden.join("; "), 400));
+    if (reference_notes.length) report.push("Reference notes: " + clip(reference_notes.map(item => item.visible_content + " — " + item.apply).join("\n"), 600));
+  }
+  for (const item of iterations) {
+    const {candidate, evaluation} = item;
+    const lines = [`Iteration ${item.index}${item === best ? " (best)" : ""}${item.validation ? " (validation)" : ""}: ${item.status}`];
+    if (evaluation) {
+      lines.push(`Score ${evaluation.score}/100, confidence ${evaluation.confidence}, ${evaluation.pass ? "pass" : "refine"}. ${clip(evaluation.summary, 400)}`);
+      if (evaluation.defects.length) lines.push("Defects: " + clip(evaluation.defects.join("; "), 400));
+      if (evaluation.nextRevision) lines.push("Next revision: " + clip(evaluation.nextRevision, 400));
+      if (evaluation.criteria.length) lines.push("Evidence: " + clip(evaluation.criteria.map(c => `${c.id} (${c.status}): ${c.evidence} ${c.referenceEvidence}`).join("; "), 500));
+    }
+    if (candidate) {
+      lines.push("Prompt: " + clip(candidate.prompt, 2400));
+      if (candidate.changeSummary) lines.push("Change: " + clip(candidate.changeSummary, 300));
+      if (candidate.styleGuidance) lines.push("Style: " + clip(candidate.styleGuidance, 300));
+      if (candidate.framingGuidance) lines.push("Framing: " + clip(candidate.framingGuidance, 300));
+    }
+    if (item.generation?.images.length) lines.push("Output: " + item.generation.images.map(image => image.filename).join(", "));
+    report.push(lines.join("\n"));
+    if (report.join("\n").length >= 8000) break;
+  }
+  return [
+    {role: "user", text: brief.join("\n"), images, context: images.length ? {attached_images} : null},
+    {role: "assistant", text: clip(report.join("\n"), 8000), images: []},
+  ];
+}
+
+export function normalizePromptAgentConversationContext(value, background = []) {
   if (!Array.isArray(value)) return [];
-  const normalized = value.slice(-PROMPT_AGENT_MAX_CONTEXT_MESSAGES).map((message) => ({
+  const normalized = value.slice(-(PROMPT_AGENT_MAX_CONTEXT_MESSAGES - background.length)).map((message) => ({
     role: message?.role === "assistant" ? "assistant" : "user",
     text: String(message?.text || "").trim().slice(0, 8000),
     context: normalizeConsultContext(message?.context),
   })).filter((message) => message.text || message.context);
   const selected = [];
-  let remaining = PROMPT_AGENT_MAX_CONTEXT_CHARS;
+  let remaining = PROMPT_AGENT_MAX_CONTEXT_CHARS - background.reduce((sum, item) => sum + item.text.length + 32, 0);
   for (let index = normalized.length - 1; index >= 0 && remaining > 0; index -= 1) {
     const message = normalized[index];
     const contextText = message.context ? JSON.stringify(message.context) : "";
@@ -213,7 +270,7 @@ export function normalizePromptAgentConversationContext(value) {
     selected.unshift({ ...message, text });
     remaining -= fixedCost + text.length;
   }
-  return selected;
+  return [...background.map(({role, text}) => ({role, text, context: null})), ...selected];
 }
 
 export function normalizeConsultAgent(value) {
@@ -280,6 +337,22 @@ export function normalizeConsultAgent(value) {
   };
 }
 
+export function consultAnswerText(value) {
+  let text = String(value ?? "").trim();
+  // Some templates put their private channel in the content field.
+  const prefix = /^(?:<(think|thinking)>[\s\S]*?(?:<\/\1>|$)|<\|channel>(?:thought|analysis)\b[\s\S]*?(?:<channel\|>|$))\s*/i;
+  while (prefix.test(text)) text = text.replace(prefix, "");
+
+  // The expert-panel template emits this preamble as ordinary Markdown.
+  // Match its distinctive opening stages so a normal “Final Answer” heading survives.
+  if (/^\*\*1\. Frame the task\*\*/i.test(text)
+      && /^\*\*2\. Create a field-specific expert panel\*\*\s*$/im.test(text)) {
+    const final = /^\*\*Final Answer:?\*\*:?[^\S\n]*$/im.exec(text);
+    return final ? text.slice(final.index + final[0].length).trim() : "";
+  }
+  return text;
+}
+
 export function normalizeConsultMessage(message) {
   const id = String(message?.id || makeId());
   const role = message?.role === "assistant" ? "assistant" : "user";
@@ -302,12 +375,15 @@ export function normalizeConsultMessage(message) {
   };
   if (role !== "assistant") return normalized;
 
+  const savedAnswer = text => consultAnswerText(text) || (String(text || "").trim()
+    ? "The model returned no final answer." : "");
+  normalized.text = savedAnswer(normalized.text);
   const variants = Array.isArray(message?.variants)
     ? message.variants
         .filter((variant) => variant && typeof variant === "object")
         .map((variant, index) => ({
           id: String(variant.id || `${id}-response-${index}`),
-          text: String(variant.text || ""),
+          text: savedAnswer(variant.text),
           proposal: normalizeConsultExperimentProposal(variant.proposal),
           generation: normalizeConsultExperimentGeneration(variant.generation),
           requestFailed: variant.requestFailed === true,

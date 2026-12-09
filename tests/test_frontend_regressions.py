@@ -697,7 +697,7 @@ class FrontendRegressionTests(unittest.TestCase):
         self.assertIn("cursor: state.chatPageCursor", loader)
         self.assertIn("state.chatPageLoading", loader)
         self.assertIn("backgroundData('encode'", writer)
-        self.assertIn("chats: changedRecords(snapshot.chats, acknowledgedSignatures)", writer)
+        self.assertIn("chats: changedRecords(submittedChats(), acknowledgedSignatures)", self.chat_store)
         self.assertIn("partial: true", writer)
         self.assertIn("deletedChatIds", writer)
         self.assertIn('chatList.addEventListener("scroll"', build)
@@ -796,7 +796,7 @@ class FrontendRegressionTests(unittest.TestCase):
             self.chat_store,
         )
         self.assertIn("const syncMutationVersion = state.chatMutationVersion;", sync)
-        guard = "if (state.chatMutationVersion !== syncMutationVersion || draftReviewInFlight) return;"
+        guard = "if (state.chatMutationVersion !== syncMutationVersion || messagePageVersion !== pageVersion || draftReviewInFlight) return;"
         self.assertIn(guard, sync)
         self.assertLess(
             sync.index("const syncMutationVersion = state.chatMutationVersion;"),
@@ -988,7 +988,7 @@ class FrontendRegressionTests(unittest.TestCase):
         ):
             self.assertIn(f"{key}:", settings)
         self.assertIn("...llmProfileGenerationSettings()", revision)
-        self.assertIn("return llmProfileGenerationSettings();", consultation)
+        self.assertIn('llmProfileGenerationSettings(state.panel?.querySelector("#promptstudio-consult-thinking")?.value)', consultation)
         self.assertIn("const thinkingMode = selectedLlmThinkingMode();", settings)
         self.assertIn("thinkingModeEnablesReasoning(thinkingMode)", settings)
         for key in (
@@ -1043,7 +1043,8 @@ class FrontendRegressionTests(unittest.TestCase):
         ]
         self.assertNotIn('name="thinking_mode"', profile_editor_markup)
         self.assertIn('<label id="promptstudio-thinking-control">Thinking<select id="promptstudio-thinking">', self.source)
-        self.assertIn('id="promptstudio-consult-thinking" aria-hidden="true" hidden', self.source)
+        self.assertIn('for="promptstudio-consult-thinking">Thinking mode</label>', self.source)
+        self.assertNotIn('id="promptstudio-consult-edit-llm-profile"', self.source)
         self.assertIn('panel.querySelector("#promptstudio-thinking").addEventListener("change"', self.source)
 
     def test_llm_profile_editor_keeps_actions_visible_while_settings_scroll(self):

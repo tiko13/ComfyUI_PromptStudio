@@ -31,7 +31,8 @@ let channel = null;
 let unifiedChannel = null;
 let hostPoll = null;
 let fallbackTimer = null;
-let failureTimer = null;
+let hostRetryTimer = null;
+let hostRetryDelay = 30000;
 let capabilityPoll = null;
 let workflowHost = null;
 let imageHost = null;
@@ -115,7 +116,10 @@ function showVideoDialog(message = availabilityMessage()) {
     manualLink.textContent = videoAvailability === "missing" ? "View manual install" : "View Video Studio repository";
   }
   restartButton.hidden = true;
-  if (!installDialog.open) installDialog.showModal();
+  if (!installDialog.open) {
+    installDialog.showModal();
+    scheduleCapabilityCheck();
+  }
 }
 
 function ensureVideoStylesheet() {
@@ -282,8 +286,7 @@ function finishConnection() {
   hostPoll = null;
   if (fallbackTimer) window.clearTimeout(fallbackTimer);
   fallbackTimer = null;
-  if (failureTimer) window.clearTimeout(failureTimer);
-  failureTimer = null;
+  window.clearTimeout(hostRetryTimer);
 }
 
 async function connectToHost(host) {
@@ -298,6 +301,7 @@ async function connectToHost(host) {
     finishConnection();
     await refreshVideoAvailability();
     applyMode(requestedMode === "video" && videoAvailability === "ready" ? "video" : "image");
+    if (host === embeddedHost?.contentWindow) embeddedHost.dataset.attached = "";
     if (requestedMode === "video" && videoAvailability !== "ready") showVideoDialog();
     return true;
   } catch (_) {
@@ -314,8 +318,32 @@ async function connectEmbeddedHost() {
 function startEmbeddedHost() {
   if (connected || !embeddedHost || embeddedHost.hasAttribute("src")) return;
   setStatus("Opening your studio…");
-  embeddedHost.src = "/";
+  loadEmbeddedHost();
   hostPoll = window.setInterval(connectEmbeddedHost, 500);
+}
+
+function scheduleHostRetry(delay) {
+  window.clearTimeout(hostRetryTimer);
+  hostRetryTimer = window.setTimeout(() => {
+    if (connected || !status?.isConnected) return;
+    setStatus("Waiting for the ComfyUI workflow host. Retrying…");
+    hostRetryDelay = Math.min(hostRetryDelay * 2, 300000);
+    loadEmbeddedHost();
+  }, delay);
+}
+
+function loadEmbeddedHost() {
+  embeddedHost.src = "/";
+  // A stalled navigation may never fire load. Allow extra time for assets.
+  scheduleHostRetry(hostRetryDelay * 2);
+}
+
+function onEmbeddedHostLoad() {
+  if (connected || !embeddedHost.hasAttribute("src")) return;
+  // Even a completed document can be an error page or lack the extension.
+  // Keep polling for a late bridge while waiting for the next attempt.
+  scheduleHostRetry(hostRetryDelay);
+  void connectEmbeddedHost();
 }
 
 globalThis.__promptstudioUnifiedStudio = {
@@ -335,6 +363,7 @@ installDialog?.addEventListener("cancel", (event) => {
   if (installBusy) event.preventDefault();
 });
 
+embeddedHost?.addEventListener("load", onEmbeddedHostLoad);
 if (!await connectToHost(window.opener)) {
   if (typeof BroadcastChannel === "function") {
     channel = new BroadcastChannel(CHANNEL_NAME);
@@ -355,25 +384,24 @@ if (!await connectToHost(window.opener)) {
   fallbackTimer = window.setTimeout(startEmbeddedHost, 1500);
 }
 
-embeddedHost?.addEventListener("load", connectEmbeddedHost);
-failureTimer = window.setTimeout(() => {
-  if (connected) return;
-  if (hostPoll) window.clearInterval(hostPoll);
-  hostPoll = null;
-  setStatus("Prompt Studio could not start its ComfyUI workflow host. Refresh after ComfyUI has finished loading.");
-  const startup = document.querySelector('#promptstudio-startup[data-state="connecting"]');
-  if (startup) startup.dataset.state = "error";
-}, 30000);
-capabilityPoll = window.setInterval(() => {
-  if (connected && videoAvailability !== "ready") refreshVideoAvailability();
-}, 5000);
+function scheduleCapabilityCheck() {
+  window.clearTimeout(capabilityPoll);
+  if (document.hidden || videoAvailability === "ready") return;
+  const delay = videoAvailability === "checking" || installDialog.open ? 5000 : 60000;
+  capabilityPoll = window.setTimeout(async () => {
+    if (connected) await refreshVideoAvailability();
+    scheduleCapabilityCheck();
+  }, delay);
+}
+document.addEventListener("visibilitychange", scheduleCapabilityCheck);
+scheduleCapabilityCheck();
 
 window.addEventListener("pagehide", () => {
   channel?.close();
   unifiedChannel?.close();
   if (hostPoll) window.clearInterval(hostPoll);
   if (fallbackTimer) window.clearTimeout(fallbackTimer);
-  if (failureTimer) window.clearTimeout(failureTimer);
-  if (capabilityPoll) window.clearInterval(capabilityPoll);
+  window.clearTimeout(hostRetryTimer);
+  window.clearTimeout(capabilityPoll);
 }, { once: true });
 }

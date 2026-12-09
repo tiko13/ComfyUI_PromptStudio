@@ -47,11 +47,16 @@ try {
   await menu.getByRole('menuitemradio', {name: 'object: Middle', exact: true}).click();
   assert.equal(await dialog.getByLabel('Description', {exact: true}).inputValue(), 'Middle');
   assert.equal(await button('Undo').isDisabled(), true, 'Choosing a covered segment is not an edit');
+  await page.mouse.click(point.x, point.y);
+  assert.equal(await dialog.getByLabel('Description', {exact: true}).inputValue(), 'Foreground', 'A selected lower layer never blocks the frontmost hit');
+  await page.keyboard.down('Alt');
   await page.mouse.move(point.x, point.y); await page.mouse.down();
   await page.mouse.move(point.x + 24, point.y + 16); await page.mouse.up();
-  assert.equal(await dialog.locator('.ps-spatial-box.selected').getAttribute('data-id'), 'layer-1', 'Dragging retains the chosen lower layer');
+  await page.keyboard.up('Alt');
+  assert.equal(await dialog.locator('.ps-spatial-box.selected').getAttribute('data-id'), 'layer-1', 'Alt-drag can move a covered layer');
   assert.ok(Number(await dialog.getByLabel('x (%)', {exact: true}).inputValue()) > 10);
   await button('Undo').click();
+  await dialog.locator('[data-segment="layer-1"]').click();
   assert.equal(await dialog.getByLabel('x (%)', {exact: true}).inputValue(), '10');
   await page.keyboard.down('Alt'); await page.mouse.click(point.x, point.y); await page.keyboard.up('Alt');
   assert.equal(await dialog.getByLabel('Description', {exact: true}).inputValue(), 'Background');

@@ -12,6 +12,8 @@ try {
  assert.equal(await page.locator('#promptstudio-agent-reference-comparison').isChecked(),false,'Reference comparison costs no extra calls by default');
  await page.locator('#promptstudio-toggle-consult').click();
  await page.locator('#promptstudio-consult-toggle-attachments').click();
+ assert.ok(await page.locator('#promptstudio-agent-reference-comparison').isHidden());
+ await page.getByText('Experiment and agent options', {exact:true}).click();
  await page.locator('#promptstudio-agent-reference-comparison').check();
  await page.evaluate(async()=>{
   const {state}=await import('/extensions/ComfyUI_PromptStudio/js/prompt-studio/core/state.js');

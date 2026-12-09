@@ -13,7 +13,8 @@ try {
    baselineRequests++;await route.fulfill({json:{provider:'koboldcpp',reachable:true,busy:false}});return;
   }
   requests++;maximum=Math.max(maximum,++active);await new Promise(resolve=>setTimeout(resolve,60));active--;
-  await route.fulfill({json:{provider:'koboldcpp',reachable:true,busy:false}});
+  const provider = route.request().postDataJSON().llm_provider;
+  await route.fulfill({json:{provider,reachable:true,busy:false,model:'fixture-model',model_installed:true}});
  });
  const page=await fixture.newPage();if (videoEnabled) await attachVideo(page);
  const intervals=await page.evaluate(()=>window.activeIntervals.size);
@@ -28,12 +29,19 @@ try {
   document.dispatchEvent(new Event('visibilitychange'));
  });
  await page.waitForTimeout(2100);const before=requests;
+ await page.evaluate(() => {
+  window.healthWrites = 0;
+  const observer = new MutationObserver(records => { window.healthWrites += records.length; });
+  for (const control of document.querySelectorAll('#promptstudio-kobold-control, #psvstudio-kobold-control'))
+   observer.observe(control, {subtree:true, attributes:true, childList:true, characterData:true});
+ });
  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
  await page.waitForTimeout(300);
  assert.equal(requests-before,1,'Visible studios share one fresh provider-health request');
  assert.equal(maximum,1,'Identical provider-health requests must not overlap');
+ assert.equal(await page.evaluate(() => window.healthWrites),0,'Unchanged provider status must leave the status controls untouched');
  const start=requests;await page.waitForTimeout(6500);const measured=requests-start;
- assert.ok(measured<=3,`Expected one shared 3-second loop, observed ${measured} requests`);
+ assert.equal(measured,0,'Closed idle status monitors should not poll every three seconds');
  // Measure the previous two-independent-interval scheduling pattern on the same fixture.
  await page.evaluate(()=>{
   const poll=()=>fetch('/promptstudio/prompt-studio/llm/status',{method:'POST',headers:{'x-test-baseline':'true'},body:'{}'});

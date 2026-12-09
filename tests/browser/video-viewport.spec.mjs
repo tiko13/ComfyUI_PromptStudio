@@ -15,7 +15,7 @@ fixture.projects={revision:1,active_project_id:'review',projects:[{id:'review',n
     ...Array.from({length:12},(_,i)=>saved('archive-'+i))],created_at:1,updated_at:1}]};
 try {
   await fixture.context.route('**/js/promptstudio_video_studio.js',async route=>{
-    const response=await route.fetch();await route.fulfill({response,body:await response.text()+'\nwindow.viewportTest={state,activeProject,renderAll,renderGenerations,renderPreview,persistProjects,markProjectChanged,selectedPreviewMatchesTimeline};'});
+    const response=await route.fetch();await route.fulfill({response,body:await response.text()+'\nwindow.viewportTest={state,activeProject,renderAll,renderGenerations,renderPreview,markProjectChanged,selectedPreviewMatchesTimeline};'});
   });
   const capturePage=await fixture.context.newPage();
   // An actual encoded video verifies native playback and static frame extraction.
@@ -77,7 +77,9 @@ try {
   assert.equal(await history.evaluate(node=>node.scrollHeight>node.clientHeight),true,'Long history scrolls independently');
   await page.screenshot({path:resolve(root,'test-results/browser/video-viewport-desktop.png')});
   await card('older').click();
-  await page.evaluate(async()=>{viewportTest.markProjectChanged();await viewportTest.persistProjects({immediate:true});});
+  await page.evaluate(()=>viewportTest.markProjectChanged());
+  await page.locator("#psvstudio-save-project").click();
+  await page.waitForFunction(()=>document.querySelector("#psvstudio-save-state").textContent === "Saved");
   await page.reload();await page.waitForFunction(()=>window.studioReady);await attachVideo(page);
   assert.match(await player.getAttribute('src'),/older.webm/,'Selection survives refresh');
   await page.evaluate(()=>{const p=viewportTest.activeProject();const other={...structuredClone(p),id:'other'};viewportTest.state.projects.push(other);viewportTest.state.activeProjectId=other.id;viewportTest.renderAll();});

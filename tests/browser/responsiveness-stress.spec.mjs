@@ -11,7 +11,7 @@ const submitted = [];
 try {
   await fixture.context.route('**/js/prompt_studio.js', async route => {
     const response = await route.fetch();
-    await route.fulfill({response,body:await response.text()+'\nexport {createNewFromCurrentPrompt,refreshWorkflowControls,renderChatHistory,workflowQueueContext,scheduleWorkflowRefresh,flushChatStore};'});
+    await route.fulfill({response,body:(await response.text()).replace('const studioSettings = replayExactGeneration ?', 'await window.preparationGate?.(executionPrompt); const studioSettings = replayExactGeneration ?')+'\nexport {createNewFromCurrentPrompt,refreshWorkflowControls,renderChatHistory,workflowQueueContext,scheduleWorkflowRefresh,flushChatStore};'});
   });
   await fixture.context.route('**/userdata/*', route => {
     workflowReads++;
@@ -25,17 +25,15 @@ try {
     submitted.push(route.request().postDataJSON().output['1'].inputs.prompt);
     await route.fulfill({json:{prompt_id:`ordered-${submitted.length}`}});
   });
-  await fixture.context.route('**/validate-final-prompts', async route => {
-    const {prompts} = route.request().postDataJSON();
-    if (prompts[0] === 'First click') await firstGate;
-    else secondPrepared = true;
-    await route.fulfill({json:{prompts}});
-  });
   await fixture.context.route('**/promptstudio/prompt-studio/chats', async route => {
     if (holdSaves && route.request().method() === 'PUT') await saveGate;
     await route.continue().catch(()=>{});
   });
   const page = await fixture.newPage();
+  await page.exposeFunction("preparationGate", async prompt => {
+    if (prompt === "First click") await firstGate;
+    else secondPrepared = true;
+  });
   await page.evaluate(async () => {
     const m = await import('/extensions/ComfyUI_PromptStudio/js/prompt_studio.js');
     const {state} = await import('/extensions/ComfyUI_PromptStudio/js/prompt-studio/core/state.js');

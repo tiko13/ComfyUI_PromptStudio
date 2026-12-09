@@ -50,7 +50,7 @@ try {
  assert.equal(await page.locator('#promptstudio-revision').inputValue(),'Preserve my mobile draft');
  await shot('image-phone');
  const header=page.locator('.promptstudio-mobile-header');
- assert.match(await header.evaluate(n=>getComputedStyle(n).backdropFilter),/blur/);
+ assert.equal(await header.evaluate(n=>getComputedStyle(n).backdropFilter),'none','Touch navigation uses an opaque surface');
  await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-transparency',value:'reduce'}]});
  assert.equal(await page.evaluate(()=>matchMedia('(prefers-reduced-transparency: reduce)').matches),true);
  assert.equal(await header.evaluate(n=>getComputedStyle(n).backdropFilter),'none');

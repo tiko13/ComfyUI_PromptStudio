@@ -58,6 +58,14 @@
       "instruction": "Frame the subject primarily from the side, emphasizing profile, direction, and lateral movement."
     },
     {
+      "name": "Rear View",
+      "instruction": "Frame the subject directly from behind, showing the back rather than the front or a side profile. Preserve the requested subject, action, and scene."
+    },
+    {
+      "name": "Front View",
+      "instruction": "Frame the subject directly from the front, showing a straight-on view rather than a side profile or an angled view. Preserve the requested subject, action, and scene."
+    },
+    {
       "name": "Rear Three-Quarter View",
       "instruction": "Frame the subject from behind at an angle, showing the back and one side while preserving scene context."
     },

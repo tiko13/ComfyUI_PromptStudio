@@ -217,12 +217,12 @@ export const DISCONNECTED_ALLOWED_CONTROL_IDS = [
 export const MUTATION_CONFIG_CATEGORIES = Object.freeze({
   forbidden_words: {
     title: "Forbidden words",
-    description: "Keep unwanted words and phrases out of final prompts in both studios.",
+    description: "Apply vocabulary rules to the Image Main prompt and verbatim replacements to layout descriptions and exact text.",
     itemLabel: "forbidden phrase",
     textField: "replacement",
     textLabel: "Replacement",
     optionalText: true,
-    help: "Matching ignores case and uses word boundaries. Verbatim inserts Replacement exactly. Guidance tells the backend LLM how to rephrase. In either mode, leave Replacement empty to ask the LLM for natural alternative wording. Longer overlapping phrases take priority.",
+    help: "Matching ignores case and uses word boundaries. Longer matching phrases take priority. Verbatim inserts Replacement exactly. Guidance asks the LLM to rephrase Main. In either mode, an empty Replacement also requests a rephrase for Main. Layout uses only populated Verbatim replacements.",
   },
   protected_words: {
     title: "Protected words",
@@ -264,3 +264,4 @@ export const MUTATION_CONFIG_CATEGORIES = Object.freeze({
     help: "Additional preset names must not duplicate a built-in or another personal framing name.",
   },
 });
+export const CHAT_MESSAGE_PAGE_SIZE = 64;

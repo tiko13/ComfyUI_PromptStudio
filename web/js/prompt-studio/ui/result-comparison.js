@@ -46,7 +46,8 @@ export function videoComparisonRecord(saved) {
 
 export function plotComparisonRecord(plot, cell) {
   const snapshot = snapshotForPlotCell(plot, cell);
-  snapshot.promptStudioSettings = {...snapshot.promptStudioSettings, ...plot.controlSettings, ...plotControlOverridesForCell(plot, cell)};
+  snapshot.promptStudioSettings = {...snapshot.promptStudioSettings, ...plot.controlSettings,
+    ...plotControlOverridesForCell(plot, cell), use_llm_amplification:plot.llmEnabled === true};
   const axes = plot.axes.map((axis,index)=>({axis:axis.name,label:axis.label,type:axis.type,
     value:axis.values[cell.coordinate[index]]?.value,labelValue:axis.values[cell.coordinate[index]]?.label,
     targetNode:axis.targetNodeId,targetName:axis.targetName,

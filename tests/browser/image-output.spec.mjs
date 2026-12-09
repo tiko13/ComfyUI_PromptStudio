@@ -28,6 +28,9 @@ try {
   await field('png_compression').fill('0'); await field('png_compression').dispatchEvent('change');
   await field('png_optimize').check();
   assert.ok(await field('png_compression').isDisabled());
+  await page.locator('#promptstudio-close-studio-settings').click();
+  await page.locator('#promptstudio-save-changes').click();
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('promptstudio.imageOutput.v1'))?.format === 'png');
   await page.reload(); await page.waitForFunction(()=>window.studioReady); await open();
   assert.equal(await field('format').inputValue(),'png');
   assert.equal(await field('png_compression').inputValue(),'0');

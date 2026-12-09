@@ -38,13 +38,20 @@ try {
       input.dispatchEvent(new Event("change", {bubbles: true}));
     }, {id: `promptstudio-${id}`, value});
   }
-  // Existing installations migrate the browser preference without toggling it.
+  const submit = () => page.locator("#promptstudio-save-changes").click();
+  // Migrate older browser preferences only at an explicit submission.
+  await settled();
+  assert.equal(saves.length, 0);
+  await submit();
   await settled();
   assert.equal(stored.keep_models_loaded, true);
   holdNext = true;
   await change("keep-models-loaded", false);
+  assert.equal(saves.length, 1);
+  await submit();
   await page.waitForFunction(() => document.querySelector("#promptstudio-llamacpp-autostart").disabled);
   await change("keep-models-loaded", true);
+  await submit();
   assert.equal(typeof release, "function");
   release();
   await settled();
@@ -56,11 +63,13 @@ try {
   await change("keep-models-loaded", false);
   const count = saves.length;
   await change("llamacpp-config-profile", "test.json");
+  await submit();
   await settled();
   assert.equal(saves.length, count + 1);
   assert.equal(stored.keep_models_loaded, true, "Ollama's memory setting must not change Llama startup");
   fail = true;
   await change("llamacpp-config-profile", "test.json");
+  await submit();
   await settled();
   assert.equal(saves.length, count + 2, "failed saves must not retry indefinitely");
   assert.deepEqual(fixture.errors, []);

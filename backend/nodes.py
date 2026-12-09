@@ -2533,7 +2533,7 @@ def _remove_known_profile_wrappers(text, profiles=None):
 
 def _apply_profile_wrappers(text, profile):
     prefix, suffix = _profile_wrappers(profile)
-    return _forbidden_words.enforce(prefix + _remove_profile_wrappers(text, profile) + suffix)
+    return prefix + _remove_profile_wrappers(text, profile) + suffix
 
 
 def _llm_node_change_token(sampler_seed, model_profile=None):
@@ -2541,13 +2541,25 @@ def _llm_node_change_token(sampler_seed, model_profile=None):
         seed = int(sampler_seed)
     except (TypeError, ValueError):
         return float("nan")
-    rules = _forbidden_words.load_rules()
     if seed < 0:
         return float("nan")
-    token = (seed, json.dumps(rules, sort_keys=True)) if rules else seed
-    if model_profile is not None:
-        return (token, json.dumps(_get_profile(model_profile), sort_keys=True))
-    return token
+    if model_profile is None:
+        return seed
+    return (seed, json.dumps(_get_profile(model_profile), sort_keys=True))
+
+
+def _native_prompt_settings_token(seed, inputs, *, include_vocabulary):
+    token = _llm_node_change_token(seed, inputs.get("model_profile"))
+    if isinstance(token, float) and math.isnan(token):
+        return token
+    settings = [
+        _get_style_template(inputs.get("style_preset", "None")),
+        _get_framing_template(inputs.get("framing_preset", "None")),
+        _load_additional_instruction_templates(), _load_known_references(), _load_protected_words(),
+    ]
+    if include_vocabulary:
+        settings.append(_forbidden_words.load_rules())
+    return (token, json.dumps(settings, sort_keys=True))
 
 
 def _thinking_instruction(thinking_mode):
@@ -2924,6 +2936,7 @@ def _build_expansion_retry_prompt(
         prompt_parts.extend(
             [
                 "",
+                "Keep the source subject description when applying style. Generic nouns in a style instruction describe who the style applies to.",
                 f"Active target style: {style_name}",
                 style_instruction,
                 "Apply the selected style preset and its modifier together. The modifier is an additional refinement and must not replace or discard the preset.",
@@ -2998,7 +3011,7 @@ def _build_expansion_retry_prompt(
         ]
     )
     prompt_parts.extend(_known_reference_final_prompt_lines(known_references))
-    return "\n".join(prompt_parts) + _forbidden_words.instruction()
+    return "\n".join(prompt_parts)
 
 
 def _append_framing_context(prompt_parts, framing_template, framing_modifier):
@@ -3053,6 +3066,7 @@ def _build_instruction_prompt(profile, style_template, style_modifier, framing_t
         prompt_parts.extend(
             [
                 "",
+                "Keep the source subject description when applying style. Generic nouns in a style instruction describe who the style applies to.",
                 f"Active target style: {active_style_name}",
                 active_style_instruction,
                 "Apply the selected style preset and its modifier together to the entire rewritten prompt. The modifier is an additional refinement and must not replace or discard the preset. If the user's prompt contains conflicting style, medium, quality, camera, or rendering terms, replace them with this combined style while preserving the subject and concrete content.",
@@ -3153,7 +3167,7 @@ def _build_instruction_prompt(profile, style_template, style_modifier, framing_t
         ]
     )
     prompt_parts.extend(_known_reference_final_prompt_lines(known_references))
-    return "\n".join(prompt_parts) + _forbidden_words.instruction()
+    return "\n".join(prompt_parts)
 
 
 def _build_revision_prompt(
@@ -3203,6 +3217,7 @@ def _build_revision_prompt(
         prompt_parts.extend(
             [
                 "",
+                "Keep the source subject description when applying style. Generic nouns in a style instruction describe who the style applies to.",
                 f"Active target style: {style_name}",
                 style_instruction,
                 "Apply the selected style preset and its modifier together. The modifier is an additional refinement and must not replace or discard the preset.",
@@ -3299,7 +3314,7 @@ def _build_revision_prompt(
         ]
     )
     prompt_parts.extend(_known_reference_final_prompt_lines(known_references))
-    return "\n".join(prompt_parts) + _forbidden_words.instruction()
+    return "\n".join(prompt_parts)
 
 
 def _build_main_revision_prompt(
@@ -3360,7 +3375,7 @@ def _build_main_revision_prompt(
             str(revision or "").strip(),
         ]
     )
-    return "\n".join(prompt_parts) + _forbidden_words.instruction()
+    return "\n".join(prompt_parts)
 
 
 def _build_main_creation_prompt(
@@ -3415,7 +3430,7 @@ def _build_main_creation_prompt(
             str(user_request or "").strip(),
         ]
     )
-    return "\n".join(prompt_parts) + _forbidden_words.instruction()
+    return "\n".join(prompt_parts)
 
 
 def _build_fragment_rewrite_prompt(profile, style_template, style_modifier, framing_template, framing_modifier, embellishment_level, thinking_mode, text, additional_instructions):
@@ -3452,6 +3467,7 @@ def _build_fragment_rewrite_prompt(profile, style_template, style_modifier, fram
         prompt_parts.extend(
             [
                 "",
+                "Keep the source subject description when applying style. Generic nouns in a style instruction describe who the style applies to.",
                 f"Active target style: {active_style_name}",
                 active_style_instruction,
                 "Apply the selected style preset and its modifier together to this rewritten fragment. The modifier is an additional refinement and must not replace or discard the preset. If the fragment contains conflicting style, medium, quality, camera, or rendering terms, replace them with this combined style while preserving the subject and concrete content.",
@@ -3552,7 +3568,7 @@ def _build_fragment_rewrite_prompt(profile, style_template, style_modifier, fram
         ]
     )
     prompt_parts.extend(_known_reference_final_prompt_lines(known_references))
-    return "\n".join(prompt_parts) + _forbidden_words.instruction()
+    return "\n".join(prompt_parts)
 
 
 class KCPP_PromptAmplify:
@@ -3625,7 +3641,7 @@ class KCPP_PromptAmplify:
 
     @classmethod
     def IS_CHANGED(cls, sampler_seed=-1, **kwargs):
-        return _llm_node_change_token(sampler_seed, kwargs.get("model_profile"))
+        return _native_prompt_settings_token(sampler_seed, kwargs, include_vocabulary=True)
 
     @_coordinated_native_llm("koboldcpp")
     def amplify(
@@ -3661,6 +3677,11 @@ class KCPP_PromptAmplify:
         style_template = _get_style_template(style_preset)
         framing_template = _get_framing_template(framing_preset)
         default_max_response_tokens = int(profile.get("default_max_response_tokens") or DEFAULT_PROFILE["default_max_response_tokens"])
+        text = _forbidden_words.enforce(text, rewrite=lambda correction: _strip_response(_generate_kcpp(
+            correction, kobold_url, max_response_tokens, default_max_response_tokens,
+            temperature, top_p, top_k, min_p, rep_pen, rep_pen_range, _retry_seed(sampler_seed),
+            thinking_mode, stop_sequence, request_timeout, include_default_continuation_stops=True,
+        )))
         amplified = _generate_kcpp(
             _build_instruction_prompt(
                 profile,
@@ -3725,21 +3746,16 @@ class KCPP_PromptAmplify:
 
         if not amplified:
             raise RuntimeError("KoboldCpp returned an empty prompt")
-        amplified = _forbidden_words.enforce(amplified, rewrite=lambda correction: _strip_response(_generate_kcpp(
-            correction, kobold_url, max_response_tokens, default_max_response_tokens,
-            temperature, top_p, top_k, min_p, rep_pen, rep_pen_range, _retry_seed(sampler_seed),
-            thinking_mode, stop_sequence, request_timeout, include_default_continuation_stops=True,
-        )))
         amplified = _enforce_known_reference_output(
             amplified, _matched_known_references(text),
-            rewrite=lambda correction: _forbidden_words.enforce(_strip_response(_generate_kcpp(
+            rewrite=lambda correction: _strip_response(_generate_kcpp(
                 _build_instruction_prompt(profile, style_template, style_modifier, framing_template,
                     framing_modifier, embellishment_level, thinking_mode, text, additional_instructions)
                 + "\n\n" + correction,
                 kobold_url, max_response_tokens, default_max_response_tokens,
                 temperature, top_p, top_k, min_p, rep_pen, rep_pen_range, _retry_seed(sampler_seed),
                 thinking_mode, stop_sequence, request_timeout, include_default_continuation_stops=True,
-            ))),
+            )),
         )
         width, height = _resolve_prompt_resolution(
             aspect_ratio,
@@ -3786,10 +3802,6 @@ class KCPP_PromptSlot:
     FUNCTION = "get_prompt"
     CATEGORY = "KoboldCpp"
 
-    @classmethod
-    def IS_CHANGED(cls, **kwargs):
-        return json.dumps(_forbidden_words.load_rules(), sort_keys=True)
-
     def get_prompt(
         self,
         prompt,
@@ -3808,7 +3820,7 @@ class KCPP_PromptSlot:
             resolution_width,
             resolution_height,
         )
-        return (_forbidden_words.enforce(prompt), secondary_instructions, width, height)
+        return (prompt, secondary_instructions, width, height)
 
 
 def _parse_chat_image_reference(image_ref):
@@ -4248,11 +4260,11 @@ class KCPP_PromptStudioUpscale:
         source_width, source_height = _chat_image_dimensions(image_ref)
         width = max(1, round(source_width * factor))
         height = max(1, round(source_height * factor))
-        return (image, width, height, factor, _forbidden_words.enforce(prompt), secondary_instructions)
+        return (image, width, height, factor, prompt, secondary_instructions)
 
     @classmethod
     def IS_CHANGED(cls, image_ref, upscale_factor=2.0, prompt="", secondary_instructions=""):
-        return (KCPP_ChatImageInput.IS_CHANGED(image_ref), json.dumps(_forbidden_words.load_rules(), sort_keys=True))
+        return KCPP_ChatImageInput.IS_CHANGED(image_ref)
 
     @classmethod
     def VALIDATE_INPUTS(cls, image_ref, upscale_factor=2.0, prompt="", secondary_instructions=""):
@@ -4540,7 +4552,7 @@ class KCPP_Ideogram4:
 
     @classmethod
     def IS_CHANGED(cls, sampler_seed=-1, **kwargs):
-        return _llm_node_change_token(sampler_seed, kwargs.get("model_profile"))
+        return _native_prompt_settings_token(sampler_seed, kwargs, include_vocabulary=False)
 
     def _field_seed(self, sampler_seed, seed_mode, offset):
         seed = int(sampler_seed)
@@ -4606,17 +4618,10 @@ class KCPP_Ideogram4:
                 request_timeout,
                 include_default_continuation_stops=True,
             )
-            rewritten = _strip_response(result)
-            rewritten = _forbidden_words.enforce(rewritten if rewritten else value, rewrite=lambda correction: _strip_response(_generate_kcpp(
-                correction, kobold_url, max_response_tokens,
-                int(profile.get("default_max_response_tokens") or DEFAULT_PROFILE["default_max_response_tokens"]),
-                temperature, top_p, top_k, min_p, rep_pen, rep_pen_range,
-                self._field_seed(sampler_seed, seed_mode, offset), thinking_mode, stop_sequence,
-                request_timeout, include_default_continuation_stops=True,
-            )))
+            rewritten = _strip_response(result) or value
             return _enforce_known_reference_output(
                 rewritten, _matched_known_references(value),
-                rewrite=lambda correction: _forbidden_words.enforce(_strip_response(_generate_kcpp(
+                rewrite=lambda correction: _strip_response(_generate_kcpp(
                     _build_fragment_rewrite_prompt(profile, style_template, style_modifier, framing_template,
                         framing_modifier, embellishment_level, thinking_mode, value, additional_instructions)
                     + "\n\n" + correction,
@@ -4625,14 +4630,14 @@ class KCPP_Ideogram4:
                     temperature, top_p, top_k, min_p, rep_pen, rep_pen_range,
                     self._field_seed(sampler_seed, seed_mode, offset), thinking_mode, stop_sequence,
                     request_timeout, include_default_continuation_stops=True,
-                ))),
+                )),
             )
-        except (_forbidden_words.ForbiddenWordsError, KnownReferenceOutputError):
+        except KnownReferenceOutputError:
             raise
         except Exception as exc:
             if on_error == "Keep Original":
                 print(f"[ComfyUI_PromptStudio] Keeping original {field_label} after KoboldCpp error: {exc}")
-                return _enforce_known_reference_output(_forbidden_words.enforce(value), _matched_known_references(value))
+                return _enforce_known_reference_output(value, _matched_known_references(value))
             raise RuntimeError(f"Failed to rewrite {field_label}: {exc}") from exc
 
     @_coordinated_native_llm("koboldcpp")

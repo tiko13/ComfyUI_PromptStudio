@@ -21,28 +21,32 @@ export function createImageGenerationProgressController({ state, studioGeneratio
       });
       scope.listen(api, "executing", (event) => {
         updateGenerationProgress(eventPromptId(event), {
-          phase: event?.detail == null ? "finalizing" : "generating",
-        });
+          phase: event?.detail == null || event.detail.node === null ? "finalizing" : "generating",
+        }, event);
       });
       scope.listen(api, "progress", (event) => {
         updateGenerationProgress(eventPromptId(event), {
           phase: "generating",
           value: Number(event?.detail?.value),
           max: Number(event?.detail?.max),
-        });
+        }, event);
       });
       scope.listen(api, "progress_state", (event) => {
         const running = Object.values(event?.detail?.nodes || {})
           .filter((node) => node?.state === "running");
-        if (!running.length) return;
+        if (!running.length) {
+          updateGenerationProgress(eventPromptId(event), {}, event);
+          return;
+        }
         updateGenerationProgress(eventPromptId(event), {
           phase: "generating",
           value: running.reduce((total, node) => total + Number(node?.value || 0), 0),
           max: running.reduce((total, node) => total + Number(node?.max || 0), 0),
-        });
+        }, event);
       });
+      scope.listen(api, "execution_cached", event => updateGenerationProgress(eventPromptId(event), {}, event));
       scope.listen(api, "execution_success", (event) => {
-        updateGenerationProgress(eventPromptId(event), { phase: "finalizing" });
+        updateGenerationProgress(eventPromptId(event), { phase: "finalizing" }, event);
       });
       for (const eventName of ["execution_error", "execution_interrupted"]) {
         scope.listen(api, eventName, (event) => {

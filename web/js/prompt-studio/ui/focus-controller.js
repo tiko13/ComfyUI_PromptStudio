@@ -2,7 +2,7 @@ import { createFeatureController } from "./feature-controller.js";
 
 /** Document-owned focus and transient overlays; never owns generation jobs. */
 export function createImageFocusController({ state, closeSystemStatus, openPromptStudioDialog,
-  toggleConsult, toggleStudioSettings, trapDialogFocus, closeMutationManager, closePanelDrawers,
+  toggleConsult, closeConsultSubpanels, toggleStudioSettings, trapDialogFocus, closeMutationManager, closePanelDrawers,
   isEditableTarget, typeAnywhereInput, insertTypedCharacter }) {
   return createFeatureController({
     mount(ownerDocument, scope) {
@@ -84,6 +84,7 @@ export function createImageFocusController({ state, closeSystemStatus, openPromp
           if (consult && !consult.hidden) {
             event.preventDefault();
             event.stopPropagation();
+            if (closeConsultSubpanels({restoreFocus: true})) return;
             toggleConsult(false);
             state.panel.querySelector("#promptstudio-toggle-consult")?.focus();
             return;

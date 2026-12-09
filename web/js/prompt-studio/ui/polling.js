@@ -3,7 +3,15 @@ export function createPollingScope({view=globalThis,online=()=>view.navigator?.o
   const jobs=new Set();let disposed=false;
   const add=(run,{interval=2500,hiddenInterval=30000,offlineInterval=30000,background=()=>false}={})=>{
     let timer=null,running=false,stopped=false;
-    const schedule=()=>{if(!stopped&&!disposed)timer=view.setTimeout(tick,!online()?offlineInterval:(!visible()&&!background()?hiddenInterval:interval));};
+    const schedule = () => {
+      if (stopped || disposed) return;
+      let delay = offlineInterval;
+      if (online()) {
+        delay = !visible() && !background() ? hiddenInterval
+          : typeof interval === 'function' ? interval() : interval;
+      }
+      timer = view.setTimeout(tick, delay);
+    };
     const tick=async()=>{
       if(stopped||disposed||running)return;
       if(timer!==null)view.clearTimeout(timer);timer=null;
@@ -12,7 +20,7 @@ export function createPollingScope({view=globalThis,online=()=>view.navigator?.o
       finally {running=false;schedule();}
     };
     const job={wake(){if(!running)void tick();},stop(){stopped=true;if(timer!==null)view.clearTimeout(timer);jobs.delete(job);}};
-    jobs.add(job);void tick();return job.stop;
+    jobs.add(job);void tick();return Object.assign(job.stop, {wake: job.wake});
   };
   const wake=()=>{for(const job of jobs)job.wake();};
   view.addEventListener?.('online',wake);

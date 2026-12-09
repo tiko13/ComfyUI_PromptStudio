@@ -12,6 +12,7 @@ export function openSpatialEditor({profile, value, defaults, save, upload, image
   }
   const layout = layoutBinding(profile), slots = namedStructureInputs(profile);
   let draft = normalizeSpatialInput(value), selected = draft.elements[0]?.id || "";
+  let selectedIds = selected ? [selected] : [];
   const initial = JSON.stringify(draft);
   let past = [], future = [], busy = false, mode = layout ? "layout" : "maps", tool = "select";
   let backgroundKey = "", mapKey = slots[0]?.key || "", opacity = .65, zoom = 1, pan = {x: 0, y: 0};
@@ -99,13 +100,13 @@ export function openSpatialEditor({profile, value, defaults, save, upload, image
     try {
       if (file.size > 1024 * 1024) throw new Error("Layout file is too large.");
       const next = normalizeSpatialInput(JSON.parse(await file.text()));
-      update(() => {draft = next; selected = draft.elements[0]?.id || "";});
+      update(() => {draft = next; setSelection(draft.elements[0]?.id || "");});
       status.textContent = "Layout imported. Apply changes to save.";
     } catch (error) {status.textContent = error.message;}
     finally {setBusy(false); importInput.value = ""; more.open = false;}
   });
-  button("Reset to workflow", () => {update(() => {draft = normalizeSpatialInput(defaults); selected = draft.elements[0]?.id || "";}); more.open = false;}, menu);
-  el("p", "Canvas: Delete · Ctrl+D · arrows / Shift+arrows. Alt+click cycles overlapping segments; right-click lists them. Undo: Ctrl+Z. Redo: Ctrl+Shift+Z. Space + drag to pan.", menu, "ps-spatial-muted");
+  button("Reset to workflow", () => {update(() => {draft = normalizeSpatialInput(defaults); setSelection(draft.elements[0]?.id || "");}); more.open = false;}, menu);
+  el("p", "Canvas: click the frontmost segment; Shift+click toggles selection. Delete · Ctrl+D · arrows / Shift+arrows act on the selection. Alt+click cycles overlaps; right-click lists them. Undo: Ctrl+Z. Redo: Ctrl+Shift+Z. Space + drag to pan.", menu, "ps-spatial-muted");
   const topbar = el("div", "", dialog, "ps-spatial-topbar");
   const tabs = el("div", "", topbar, "ps-spatial-toolbar"); tabs.setAttribute("role", "tablist"); tabs.setAttribute("aria-label", "Editor mode");
   const tabButtons = [];
@@ -150,7 +151,7 @@ export function openSpatialEditor({profile, value, defaults, save, upload, image
     catch (error) {status.textContent = error.message;}
   }, footerActions); apply.className = "ps-spatial-primary";
 
-  function snapshot() {return {draft: structuredClone(draft), selected};}
+  function snapshot() {return {draft: structuredClone(draft), selected, selectedIds: [...selectedIds]};}
   function checkpoint(before = snapshot()) {past.push(before); if (past.length > 50) past.shift(); future = [];}
   function update(action) {
     const before = snapshot(); action(); draft = normalizeSpatialInput(draft);
@@ -161,7 +162,7 @@ export function openSpatialEditor({profile, value, defaults, save, upload, image
     if (busy) return;
     const source = forward ? future : past, target = forward ? past : future;
     if (!source.length) return;
-    target.push(snapshot()); ({draft, selected} = source.pop()); render();
+    target.push(snapshot()); ({draft, selected, selectedIds} = source.pop()); render();
   }
   function label(e) {return (e.type === "text" ? e.text : e.description).trim().slice(0, 80) || `Untitled ${e.type}`;}
   function signature() {return JSON.stringify(draft.elements.map(e => [e.id, e.x, e.y, e.width, e.height]));}
@@ -272,8 +273,14 @@ export function openSpatialEditor({profile, value, defaults, save, upload, image
     input.addEventListener("change", () => viewOnly ? (action(input.value), render()) : update(() => action(input.value)));
     return input;
   }
-  function selectSegment(id) {
-    selected = id; expandedField = ""; tool = "select";
+  function setSelection(id, toggle = false, retain = false) {
+    if (toggle) selectedIds = selectedIds.includes(id) ? selectedIds.filter(value => value !== id) : [...selectedIds, id];
+    else if (!retain || !selectedIds.includes(id)) selectedIds = id ? [id] : [];
+    selected = selectedIds.includes(id) ? id : selectedIds.at(-1) || "";
+  }
+  function selection() {return draft.elements.filter(e => selectedIds.includes(e.id));}
+  function selectSegment(id, toggle = false) {
+    setSelection(id, toggle); expandedField = ""; tool = "select";
     if (win.matchMedia("(max-width: 760px)").matches) dialog.dataset.sheet = "properties";
     refreshSelection(); renderCanvasTools(); canvas.dataset.tool = tool; updateCanvasHint(); canvas.focus({preventScroll: true});
   }
@@ -285,12 +292,12 @@ export function openSpatialEditor({profile, value, defaults, save, upload, image
   function refreshSelection() {
     closeOverlapMenu();
     for (const box of canvas.querySelectorAll(".ps-spatial-box")) {
-      const active = box.dataset.id === selected;
+      const active = selectedIds.includes(box.dataset.id);
       box.classList.toggle("selected", active);
-      if (!active) box.querySelectorAll(".ps-spatial-resize").forEach(handle => handle.remove());
+      if (!active || selectedIds.length > 1) box.querySelectorAll(".ps-spatial-resize").forEach(handle => handle.remove());
       else if (draft.enabled && !box.querySelector(".ps-spatial-resize")) addHandles(box);
     }
-    for (const row of left.querySelectorAll("[data-segment]")) row.setAttribute("aria-pressed", String(row.dataset.segment === selected));
+    for (const row of left.querySelectorAll("[data-segment]")) row.setAttribute("aria-pressed", String(selectedIds.includes(row.dataset.segment)));
     renderInspector();
     for (const input of inspector.querySelectorAll("textarea")) grow(input);
     syncPanels();
@@ -308,18 +315,33 @@ export function openSpatialEditor({profile, value, defaults, save, upload, image
   }
   function add(type) {
     if (!draft.enabled || draft.elements.length >= 64) return;
-    update(() => {const e = {id: crypto.randomUUID(), type, x: .1, y: .1, width: .35, height: .2, description: "", text: "", palette: []}; draft.elements.push(e); selected = e.id;});
+    update(() => {const e = {id: crypto.randomUUID(), type, x: .1, y: .1, width: .35, height: .2, description: "", text: "", palette: []}; draft.elements.push(e); setSelection(e.id);});
     if (win.matchMedia("(max-width: 760px)").matches) {dialog.dataset.sheet = "properties"; syncPanels();}
     inspector.querySelector("textarea")?.focus();
   }
   function remove() {
     if (!selected || !draft.enabled) return;
-    update(() => {const index = draft.elements.findIndex(e => e.id === selected); draft.elements = draft.elements.filter(e => e.id !== selected); selected = draft.elements[Math.min(index, draft.elements.length - 1)]?.id || "";});
+    update(() => {const index = draft.elements.findIndex(e => e.id === selected); draft.elements = draft.elements.filter(e => !selectedIds.includes(e.id)); setSelection(draft.elements[Math.min(index, draft.elements.length - 1)]?.id || "");});
   }
   function duplicate() {
-    const e = draft.elements.find(e => e.id === selected);
-    if (!e || !draft.enabled || draft.elements.length >= 64) return;
-    update(() => {const copy = {...structuredClone(e), id: crypto.randomUUID(), x: Math.min(1 - e.width, e.x + .02), y: Math.min(1 - e.height, e.y + .02)}; draft.elements.push(copy); selected = copy.id;});
+    const items = selection();
+    if (!items.length || !draft.enabled || draft.elements.length + items.length > 64) return;
+    update(() => {
+      const dx = Math.min(.02, ...items.map(e => 1 - e.width - e.x)), dy = Math.min(.02, ...items.map(e => 1 - e.height - e.y));
+      const copies = items.map(e => ({...structuredClone(e), id: crypto.randomUUID(), x: e.x + dx, y: e.y + dy}));
+      draft.elements.push(...copies); selectedIds = copies.map(e => e.id); selected = selectedIds.at(-1);
+    });
+  }
+  function reorderSelection(delta) {
+    update(() => {
+      const items = delta > 0 ? [...draft.elements].reverse() : [...draft.elements];
+      for (const e of items.filter(e => selectedIds.includes(e.id))) {
+        const from = draft.elements.indexOf(e), to = from + delta;
+        if (to >= 0 && to < draft.elements.length && !selectedIds.includes(draft.elements[to].id)) {
+          [draft.elements[from], draft.elements[to]] = [draft.elements[to], draft.elements[from]];
+        }
+      }
+    });
   }
   function reorder(id, target) {
     update(() => {const from = draft.elements.findIndex(e => e.id === id); if (from < 0 || target < 0 || target >= draft.elements.length || !draft.enabled) return; const [item] = draft.elements.splice(from, 1); draft.elements.splice(target, 0, item);});
@@ -350,8 +372,8 @@ export function openSpatialEditor({profile, value, defaults, save, upload, image
     el("p", "Foreground at top · drag to reorder", left, "ps-spatial-muted");
     const list = el("div", "", left, "ps-spatial-segment-list"); list.setAttribute("aria-label", "Segments, foreground first");
     for (const e of [...draft.elements].reverse()) {
-      const b = button("", () => selectSegment(e.id), list, `segment-${e.id}`);
-      b.className = "ps-spatial-segment"; b.dataset.segment = e.id; b.draggable = draft.enabled; b.setAttribute("aria-pressed", String(selected === e.id));
+      const b = button("", event => selectSegment(e.id, event.shiftKey), list, `segment-${e.id}`);
+      b.className = "ps-spatial-segment"; b.dataset.segment = e.id; b.draggable = draft.enabled; b.setAttribute("aria-pressed", String(selectedIds.includes(e.id)));
       el("span", {object: "◇", character: "♙", text: "T"}[e.type], b, "ps-spatial-type-icon").setAttribute("aria-hidden", "true");
       const text = el("span", "", b); el("span", label(e), text, "ps-spatial-segment-name"); el("small", e.type, text);
       b.addEventListener("dragstart", event => {draggedId = e.id; event.dataTransfer.setData("text/plain", e.id); event.dataTransfer.effectAllowed = "move";});
@@ -367,8 +389,14 @@ export function openSpatialEditor({profile, value, defaults, save, upload, image
     const e = draft.elements.find(e => e.id === selected); el("h3", "Segment properties", inspector);
     if (!e) {el("p", "Select a segment to describe it, change its colors or set its position.", inspector, "ps-spatial-empty"); return;}
     const quickActions = el("div", "", inspector, "ps-spatial-toolbar ps-spatial-quick-actions");
-    button("Duplicate", duplicate, quickActions).disabled = !draft.enabled || draft.elements.length >= 64;
+    button("Duplicate", duplicate, quickActions).disabled = !draft.enabled || draft.elements.length + selectedIds.length > 64;
     const del = button("Delete", remove, quickActions); del.className = "ps-spatial-delete"; del.disabled = !draft.enabled;
+    if (selectedIds.length > 1) {
+      el("p", `${selectedIds.length} segments selected. Drag or use arrows to move together. Shift-click toggles selection. Select one segment to edit its properties.`, inspector, "ps-spatial-muted");
+      button("Bring forward", () => reorderSelection(1), quickActions).disabled = !draft.enabled;
+      button("Send backward", () => reorderSelection(-1), quickActions).disabled = !draft.enabled;
+      return;
+    }
     select("Element type", [["object", "Object"], ["character", "Character"], ["text", "Exact text"]], e.type, v => {e.type = v;}, inspector);
     if (e.type === "text") field("Exact text", "textarea", e.text, v => {e.text = v;}, inspector, true);
     const description = field("Description", "textarea", e.description, v => {e.description = v;}, inspector, true);
@@ -464,10 +492,10 @@ export function openSpatialEditor({profile, value, defaults, save, upload, image
       if (background.kind === "depth" && background.invert && background.input !== "photo") img.style.filter = "invert(1)";
     }
     if (mode === "layout") for (const e of draft.elements) {
-      const box = el("div", "", canvas, "ps-spatial-box"); box.dataset.id = e.id; box.classList.toggle("selected", e.id === selected); box.classList.toggle("is-disabled", !draft.enabled);
+      const box = el("div", "", canvas, "ps-spatial-box"); box.dataset.id = e.id; box.classList.toggle("selected", selectedIds.includes(e.id)); box.classList.toggle("is-disabled", !draft.enabled);
       Object.assign(box.style, {left: `${e.x * 100}%`, top: `${e.y * 100}%`, width: `${e.width * 100}%`, height: `${e.height * 100}%`});
       el("span", label(e), box, "ps-spatial-box-label");
-      if (e.id === selected && draft.enabled) addHandles(box);
+      if (e.id === selected && selectedIds.length === 1 && draft.enabled) addHandles(box);
     }
     canvas.dataset.tool = mode === "maps" ? "pan" : tool;
     if (mode === "maps" && !background) el("div", "Choose an image to preview this control map", canvas, "ps-spatial-canvas-empty");
@@ -475,7 +503,7 @@ export function openSpatialEditor({profile, value, defaults, save, upload, image
     sizeCanvas();
   }
   function updateCanvasHint() {
-    hint.textContent = mode === "maps" ? "Preview uses the output framing. Disabled maps are not used for generation." : !draft.enabled ? "Layout is disabled. Enable it to use these segments." : tool === "draw" ? "Drag to draw an object. Choose its type and describe it in Properties." : "Overlapping segments: right-click to choose · Alt+click to cycle · drag selection to move · Delete to remove";
+    hint.textContent = mode === "maps" ? "Preview uses the output framing. Disabled maps are not used for generation." : !draft.enabled ? "Layout is disabled. Enable it to use these segments." : tool === "draw" ? "Drag to draw an object. Choose its type and describe it in Properties." : "Click selects frontmost · Shift+click toggles selection · Alt+click cycles overlaps · right-click to choose · drag or arrows to move";
   }
   function sizeCanvas() {
     const width = Math.max(1, viewport.clientWidth - 48), height = Math.max(1, viewport.clientHeight - 48), ratio = aspect > 0 ? aspect : 1;
@@ -508,7 +536,8 @@ export function openSpatialEditor({profile, value, defaults, save, upload, image
     closeOverlapMenu();
     const active = ownerDocument.activeElement, focus = active?.dataset?.focus;
     const scrollLeft = left.scrollTop, scrollRight = inspector.scrollTop;
-    if (selected && !draft.elements.some(e => e.id === selected)) selected = "";
+    selectedIds = selectedIds.filter(id => draft.elements.some(e => e.id === id));
+    if (!selectedIds.includes(selected)) selected = selectedIds.at(-1) || "";
     for (const b of tabButtons) {b.setAttribute("aria-selected", String(b.dataset.mode === mode)); b.tabIndex = b.dataset.mode === mode ? 0 : -1;}
     work.setAttribute("aria-labelledby", `${title.id}-${mode}`); listToggle.textContent = mode === "layout" ? "Segments" : "Maps";
     renderList(); renderInspector(); renderCanvasTools(); renderCanvas(); sync(); syncPanels();
@@ -517,10 +546,10 @@ export function openSpatialEditor({profile, value, defaults, save, upload, image
     if (focus && active !== ownerDocument.activeElement) [...dialog.querySelectorAll("[data-focus]")].find(n => n.dataset.focus === focus)?.focus({preventScroll: true});
   }
   const unbindCanvas = bindSpatialCanvas({canvas, viewport, ownerDocument,
-    getState: () => ({draft, selected, mode, tool, busy, pan}), snapshot,
-    select: id => {selected = id;}, refreshSelection, render, chooseOverlap,
+    getState: () => ({draft, selected, selectedIds, mode, tool, busy, pan}), snapshot,
+    select: setSelection, refreshSelection, render, chooseOverlap,
     finish: finishGesture,
-    cancel: before => {({draft, selected} = before); render();}, pan: next => {pan = next; positionCanvas();},
+    cancel: before => {({draft, selected, selectedIds} = before); render();}, pan: next => {pan = next; positionCanvas();},
   });
   dialog.addEventListener("keydown", event => {
     if (busy || event.isComposing || event.defaultPrevented || event.target.closest("input, textarea, select, [contenteditable=true]")) return;
@@ -530,12 +559,13 @@ export function openSpatialEditor({profile, value, defaults, save, upload, image
     if (event.key === "Delete" || event.key === "Backspace") {event.preventDefault(); remove(); canvas.focus();}
     else if (command && event.key.toLowerCase() === "d") {event.preventDefault(); duplicate(); canvas.focus();}
     else {
-      const e = draft.elements.find(e => e.id === selected), dx = {ArrowLeft: -1, ArrowRight: 1}[event.key] || 0, dy = {ArrowUp: -1, ArrowDown: 1}[event.key] || 0;
-      if (e && (dx || dy)) {
-        event.preventDefault(); const before = snapshot(), x = e.x, y = e.y;
-        e.x = Math.max(0, Math.min(1 - e.width, e.x + dx * (event.shiftKey ? .05 : .005)));
-        e.y = Math.max(0, Math.min(1 - e.height, e.y + dy * (event.shiftKey ? .05 : .005)));
-        finishGesture(before, x !== e.x || y !== e.y);
+      const items = selection(), dx = {ArrowLeft: -1, ArrowRight: 1}[event.key] || 0, dy = {ArrowUp: -1, ArrowDown: 1}[event.key] || 0;
+      if (items.length && (dx || dy)) {
+        event.preventDefault(); const before = snapshot();
+        const x = Math.max(-Math.min(...items.map(e => e.x)), Math.min(1 - Math.max(...items.map(e => e.x + e.width)), dx * (event.shiftKey ? .05 : .005)));
+        const y = Math.max(-Math.min(...items.map(e => e.y)), Math.min(1 - Math.max(...items.map(e => e.y + e.height)), dy * (event.shiftKey ? .05 : .005)));
+        for (const e of items) {e.x += x; e.y += y;}
+        finishGesture(before, x !== 0 || y !== 0);
       }
     }
   });

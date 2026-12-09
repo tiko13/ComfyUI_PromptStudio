@@ -1,9 +1,9 @@
 import { api } from "/scripts/api.js";
 import { requireHistoryIndex, prepareHistoryIndex } from "../ui/history-maintenance.js";
-import { createDraftOutbox, createDraftScheduler, draftTabKey, exportDraft, showDraftStorageFailure, clearDraftStorageFailure } from "./draft-outbox.js";
+import { createDraftOutbox, draftTabKey, exportDraft, showDraftStorageFailure, clearDraftStorageFailure } from "./draft-outbox.js";
 import { archiveDraft, showDraftReviews, draftDifferences, applyDraftDifference, draftChatLabel } from './draft-review.js';
 
-import { CHAT_SYNC_CHANNEL } from "../core/constants.js";
+import { CHAT_SYNC_CHANNEL, CHAT_MESSAGE_PAGE_SIZE } from "../core/constants.js";
 import { state } from "../core/state.js";
 import { consultMessagesAfterClear } from "../consult/model.js";
 
@@ -13,12 +13,15 @@ import { backgroundTask } from "../core/scheduling.js";
 import { backgroundData } from "../core/background-data.js";
 import { storageSnapshot, storageSignature, changedRecords } from "../core/storage-snapshot.js";
 import { createSubmissionJournal } from "../generation/submission-journal.js";
+import { interruptedSubmissionMessage } from "../generation/recovery.js";
+import { rememberSummaries, detailLoader } from "./sidebar-records.js";
 
 const CHAT_PAGE_SIZE = 20;
 const CHAT_PAGE_MAX = 100;
 
 export function createChatStoreController({
   activeChat,
+  captureEditorSettings,
   deduplicateEmptyChats,
   imageReferenceKey,
   newChatStudioSettings,
@@ -40,19 +43,112 @@ const acknowledgedChats = new Map();
 const acknowledgedSignatures = new Map();
 const draftOutbox = createDraftOutbox();
 const submissionJournal = createSubmissionJournal('image', 'messages');
+const loadChatDetail = detailLoader(async id => {
+  const response = await api.fetchApi(`/promptstudio/prompt-studio/chats?chat_id=${encodeURIComponent(id)}&message_limit=${CHAT_MESSAGE_PAGE_SIZE}`);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "Chat could not be opened.");
+  requireHistoryIndex(data, draftContainer(), '/promptstudio/prompt-studio/chats', loadChats);
+  validateStoreResponse(data, 'chats');
+  if (state.chatDeletedIds.has(id) || !state.chatSummaries.has(id)) return null;
+  const current = state.chats.find(chat => chat.id === id);
+  if (current) return current;
+  const raw = data.chats.find(chat => chat.id === id);
+  if (!raw) throw new Error("Chat could not be found.");
+  if (data.revision < state.chatRevision) throw new Error("History changed while opening this chat. Select it again.");
+  const chat = normalizeChat(raw);
+  acknowledgeChats([raw], [chat]);
+  state.chats.push(chat);
+  return chat;
+});
+let messagePageVersion = 0;
+let storeWriteFinished = Promise.resolve();
+const loadEarlierMessages = detailLoader(async id => {
+  const chat = state.chats.find(item => item.id === id);
+  const window = chat?.messageWindow;
+  if (!window?.remaining) return false;
+  const params = new URLSearchParams({chat_id:id, message_limit:String(CHAT_MESSAGE_PAGE_SIZE),
+    before_message:window.first, before_position:String(window.remaining)});
+  let data;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const response = await api.fetchApi('/promptstudio/prompt-studio/chats?' + params);
+    data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Earlier messages could not be loaded.");
+    // Let an in-flight save install its own baseline before extending it.
+    while (state.chatSaveInFlight) await storeWriteFinished;
+    if (chat.messageWindow !== window || !state.chats.includes(chat)) return false;
+    if (data.revision >= state.chatRevision) break;
+    if (attempt) throw new Error("Chat history changed. Try loading earlier messages again.");
+  }
+  const page = data.chats?.find(item => item.id === id);
+  if (!page?.messageWindow || !Array.isArray(page.messages)) throw new Error("Invalid message history page.");
+  const previous = {...acknowledgedChats.get(id)};
+  const before = unsubmitted.get(id);
+  const submitted = () => before ? {...chat, ...before} : chat;
+  const clean = acknowledgedSignatures.get(id) === storageSignature(submitted());
+  const pageIds = new Set(page.messages.map(message => message.id));
+  const trackedIds = window.trackedIds.filter(key => !pageIds.has(key));
+  const tracked = new Set(trackedIds);
+  const deleted = state.chatDeletedMessageIds.get(id);
+  const existing = new Map(chat.messages.map(message => [message.id, message]));
+  const older = normalizeChat({...page, updatedAt:chat.updatedAt}).messages;
+  chat.messages = [
+    ...chat.messages.filter(message => tracked.has(message.id)),
+    ...older.filter(message => !deleted?.has(message.id)).map(message => existing.get(message.id) || message),
+    ...chat.messages.filter(message => !tracked.has(message.id) && !pageIds.has(message.id)),
+  ];
+  chat.messageWindow = {...page.messageWindow, trackedIds};
+  const saved = [...(previous.trackedMessages || []), ...previous.messages];
+  previous.messages = [...saved.filter(message => tracked.has(message.id)), ...page.messages,
+    ...saved.filter(message => !tracked.has(message.id) && !pageIds.has(message.id))];
+  delete previous.trackedMessages;
+  previous.messageWindow = chat.messageWindow;
+  acknowledgedChats.set(id, previous);
+  if (clean) acknowledgedSignatures.set(id, storageSignature(submitted()));
+  messagePageVersion++;
+  return true;
+});
 let draftMutation = 0;
 let restoredComposerText = null;
 let draftReviewInFlight = false;
 let savedMutationVersion = state.chatMutationVersion;
+let announcedRevision = 0;
 let lastMaintenance = 0;
-const draftScheduler = createDraftScheduler(writeDraft);
+let dismissedSaveError = null;
+let saveQueued = false;
+// Background job results share a record with its editor. Preserve the last
+// submitted value of each edited field until that chat is submitted again.
+const unsubmitted = new Map();
+function stageChatFields(chat, fields) {
+  if (!chat) return;
+  let before = unsubmitted.get(chat.id);
+  if (!before) { before = {}; unsubmitted.set(chat.id, before); }
+  for (const field of fields) {
+    if (!Object.hasOwn(before, field)) before[field] = storageSnapshot(chat[field], field);
+  }
+}
+function submittedChats() {
+  return state.chats.map(chat => unsubmitted.has(chat.id) ? { ...chat, ...unsubmitted.get(chat.id) } : chat);
+}
+function submitChatFields(chat) {
+  if (chat) unsubmitted.delete(chat.id);
+}
 function draftContainer() { return state.panel?.querySelector('.promptstudio-chat-sidebar'); }
 function showChatFailure(error, loading = false) {
+  if (!loading) {
+    state.chatSaveError = error;
+    if (dismissedSaveError === error.message) return;
+  }
   setStatus(error.message || "Chat history could not be saved.", "warning");
   const container = draftContainer();
   if (!container) return;
   const attribute = loading ? 'data-chat-load-failure' : 'data-chat-save-failure';
   let notice = container.querySelector('[' + attribute + ']');
+  const storageNotice = !loading && container.querySelector('[data-draft-failure]');
+  if (storageNotice && notice !== storageNotice) {
+    notice?.remove();
+    notice = storageNotice;
+    notice.setAttribute(attribute, 'true');
+  }
   if (!notice) {
     notice = container.ownerDocument.createElement('div');
     notice.setAttribute(attribute, 'true');
@@ -74,15 +170,31 @@ function showChatFailure(error, loading = false) {
       else { saveChats({ immediate: true }); await state.chatSaveChain; }
     } finally { retry.disabled = false; }
   });
+  if (storageNotice) {
+    notice.querySelector('[data-save-retry]')?.remove();
+    notice.querySelector('[data-save-detail]')?.remove();
+    retry.dataset.saveRetry = 'true';
+    text.dataset.saveDetail = 'true';
+    notice.prepend(text, retry);
+    notice.querySelector('button[title]')?.addEventListener('click', () => { dismissedSaveError = error.message; }, { once: true });
+    return;
+  }
   const download = container.ownerDocument.createElement('button');
   download.type = 'button';
   download.dataset.promptstudioAllowDisconnected = 'true';
   download.textContent = 'Export unsaved draft';
-  download.addEventListener('click', async () => exportDraft(await writeDraft(), container.ownerDocument));
+  download.addEventListener('click', () => exportDraft(draftRecord(), container.ownerDocument));
   notice.replaceChildren(text, retry, download);
+  if (!loading) {
+    const dismiss = container.ownerDocument.createElement('button');
+    dismiss.type = 'button';
+    dismiss.textContent = 'Dismiss warning';
+    dismiss.dataset.promptstudioAllowDisconnected = 'true';
+    dismiss.addEventListener('click', () => { dismissedSaveError = error.message; notice.remove(); });
+    notice.append(dismiss);
+  }
 }
-async function writeDraft({ throwOnFailure = false } = {}) {
-  draftScheduler.cancel();
+function draftRecord() {
   const record = {
     mutation: ++draftMutation, revision: state.chatRevision,
     activeChatId: state.activeChatId,
@@ -92,10 +204,11 @@ async function writeDraft({ throwOnFailure = false } = {}) {
   };
   record.chatBaseline = Object.fromEntries(record.chats
     .filter(chat => acknowledgedChats.has(chat.id)).map(chat => [chat.id, acknowledgedChats.get(chat.id)]));
+  return record;
+}
+async function writeDraft({ throwOnFailure = false } = {}) {
+  const record = draftRecord();
   try {
-    // Post the checkpoint synchronously, including on pagehide. Comparison,
-    // encoding and storage happen in one worker instead of awaiting a worker
-    // response on a page that may already be closing.
     const receipt = await draftOutbox.putReceipt(draftTabKey('image'), record);
     delete record.chatBaseline;
     if (!receipt.chatCount && !record.composerText && !record.deletedChatIds.length && !Object.keys(record.deletedMessageIds).length) {
@@ -109,22 +222,24 @@ async function writeDraft({ throwOnFailure = false } = {}) {
   }
   return record;
 }
-function acknowledgeChats(chats, normalized = chats) {
-  const current = new Map((normalized || []).map(chat => [chat.id, chat]));
+function acknowledgeChats(chats, normalized = chats, live = normalized) {
+  const current = new Map(live.map(chat => [chat.id, chat]));
+  const baseline = new Map(normalized.map(chat => [chat.id, chat]));
   for (const chat of chats || []) {
-    const serialized = JSON.stringify(chat);
-    acknowledgedChats.set(chat.id, serialized);
+    acknowledgedChats.set(chat.id, storageSnapshot(chat));
     const candidate = current.get(chat.id);
-    // Normalization clones saved graphs. Adopt those identities only when the
-    // complete normalized record still matches the acknowledged server value.
-    // Otherwise its migration remains dirty and must be persisted normally.
-    const equivalent = candidate && (candidate === chat || JSON.stringify(candidate) === serialized);
-    acknowledgedSignatures.set(chat.id, storageSignature(equivalent ? candidate : chat));
+    // Loading an old format is not an edit. Migrate each chat when it is
+    // actually changed; eagerly uploading a whole normalized page can exceed 100 MiB.
+    const saved = baseline.get(chat.id) || chat;
+    const equivalent = candidate === saved || (candidate && JSON.stringify(candidate) === JSON.stringify(saved));
+    acknowledgedSignatures.set(chat.id, storageSignature(equivalent ? candidate : saved));
   }
 }
 
-async function readDraftReviewStore() {
-  const response = await api.fetchApi('/promptstudio/prompt-studio/chats');
+async function readDraftReviewStore(ids) {
+  const params = new URLSearchParams({sidebar:"1", limit:"1", include_active:"1"});
+  for (const id of new Set(ids)) if (id) params.append("edited_chat", id);
+  const response = await api.fetchApi('/promptstudio/prompt-studio/chats?' + params);
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || 'History could not be loaded. Try again.');
   validateStoreResponse(data, 'chats');
@@ -132,7 +247,8 @@ async function readDraftReviewStore() {
 }
 
 async function reviewDifferences(draft) {
-  const current = await readDraftReviewStore();
+  const current = await readDraftReviewStore([draft.activeChatId, ...(draft.chats || []).map(chat => chat.id),
+    ...(draft.deletedChatIds || []), ...Object.keys(draft.deletedMessageIds || {})]);
   const local = { chats: (draft.chats || []).map(normalizeChat) };
   const base = Array.isArray(draft.baseChats) ? { chats: draft.baseChats.map(normalizeChat) } : undefined;
   const items = draftDifferences(local, current, base);
@@ -165,7 +281,7 @@ async function applyReviewedDraft(item, draft) {
   if (state.busy || state.chatSyncInFlight) throw new Error('Wait for current work to finish, then apply this change.');
   if (item.id === 'composer') {
     const chat = state.chats.find(chat => chat.id === draft.activeChatId)
-      || (await readDraftReviewStore()).chats.find(chat => chat.id === draft.activeChatId);
+      || (await readDraftReviewStore([draft.activeChatId])).chats.find(chat => chat.id === draft.activeChatId);
     if (!chat) throw new Error('Restore the original chat from this draft first.');
     const input = state.panel?.querySelector('#promptstudio-revision');
     if (input.value !== item.current && input.value !== item.value) throw new Error('The unsent message changed. Open its original chat and refresh differences first.');
@@ -176,7 +292,6 @@ async function applyReviewedDraft(item, draft) {
     await writeDraft({ throwOnFailure: true });
     return;
   }
-  clearTimeout(state.chatSaveTimer); state.chatSaveTimer = null;
   const operation = state.chatSaveChain.catch(() => {}).then(async () => {
     draftReviewInFlight = true;
     try { await applyReviewedChatDifference(item); }
@@ -188,13 +303,13 @@ async function applyReviewedDraft(item, draft) {
 
 async function applyReviewedChatDifference(item) {
   // Check the reviewed value before flushing local saves, which may themselves merge history.
-  applyDraftDifference(await readDraftReviewStore(), item);
+  const id = item.path[1].id;
+  applyDraftDifference(await readDraftReviewStore([id]), item);
   if (state.chatMutationVersion !== savedMutationVersion) await persistChats();
   const mutation = state.chatMutationVersion;
-  const current = await readDraftReviewStore();
+  const current = await readDraftReviewStore([id]);
   const next = applyDraftDifference(current, item);
   if (mutation !== state.chatMutationVersion) throw new Error('History changed during review. Refresh differences and try again.');
-  const id = item.path[1].id;
   const selectedChat = next.chats.find(chat => chat.id === id);
   const chat = selectedChat ? normalizeChat(selectedChat) : null;
   if (chat) chat.updatedAt = Date.now();
@@ -208,7 +323,7 @@ async function applyReviewedChatDifference(item) {
   validateStoreResponse(result);
   state.chatRevision = result.revision;
   if (chat) acknowledgeChats([chat]);
-  else acknowledgedChats.delete(id);
+  else { acknowledgedChats.delete(id); state.chatSummaries.delete(id); }
   if (mutation === state.chatMutationVersion) {
     const index = state.chats.findIndex(saved => saved.id === id);
     if (!chat) { if (index >= 0) state.chats.splice(index, 1); acknowledgedChats.delete(id); }
@@ -229,8 +344,8 @@ async function applyReviewedChatDifference(item) {
 function showRecoveredDrafts() {
   return showDraftReviews({ container: draftContainer(), outbox: draftOutbox, key: draftTabKey('image'), differences: reviewDifferences, apply: applyReviewedDraft });
 }
-function chatPageUrl({ limit = CHAT_PAGE_SIZE, cursor = null, revision = null, includeActive = false } = {}) {
-  const params = new URLSearchParams({ limit: String(limit), offset: "0" });
+function chatPageUrl({ limit = CHAT_PAGE_SIZE, cursor = null, revision = null, includeActive = false, editedChats = [] } = {}) {
+  const params = new URLSearchParams({ limit: String(limit), offset: "0", sidebar: "1", message_limit:String(CHAT_MESSAGE_PAGE_SIZE) });
   if (cursor?.id) {
     params.set("before_activity", String(cursor.activity || 0));
     params.set("before_created", String(cursor.createdAt || 0));
@@ -239,6 +354,21 @@ function chatPageUrl({ limit = CHAT_PAGE_SIZE, cursor = null, revision = null, i
   if (revision != null) params.set("revision", String(revision));
   if (includeActive) params.set("include_active", "1");
   if (includeActive) params.set("include_pending", "1");
+  if (includeActive && state.activeChatId) params.set("viewing_chat", state.activeChatId);
+  if (includeActive) {
+    const starts = Object.create(null);
+    const readers = new Set([state.activeChatId, ...editedChats.map(chat => chat.id), ...unsubmitted.keys()]);
+    for (const chat of state.chats) {
+      if (!chat.messageWindow?.first || !readers.has(chat.id)) continue;
+      const tracked = new Set(chat.messageWindow.trackedIds);
+      starts[chat.id] = [chat.messageWindow.first, ...chat.messages.filter(m => !tracked.has(m.id)).slice(0, 3).map(m => m.id)];
+    }
+    if (Object.keys(starts).length) params.set("message_starts", JSON.stringify(starts));
+    for (const id of new Set([...editedChats.map(chat => chat.id), ...unsubmitted.keys(),
+      ...state.studioTurnBusyChatIds, ...[...state.studioPreparations.values()].map(item => item.chatId)])) {
+      if (id) params.append("edited_chat", id);
+    }
+  }
   return `/promptstudio/prompt-studio/chats?${params}`;
 }
 
@@ -260,6 +390,11 @@ function mergeChatMessages(remoteMessages, localMessages) {
       if (key) images.set(key, image);
     }
     const combined = { ...older, ...newer, images: [...images.values()] };
+    const finished = [newer, older].find(item => item.generationState === "complete" && item.images?.length);
+    if (finished && newer.operationId === older.operationId && newer.text === interruptedSubmissionMessage) {
+      Object.assign(combined, { promptId: finished.promptId, generationState: "complete", operationPhase: "complete",
+        operationStatus: "Complete", text: finished.text || "" });
+    }
     if (Array.isArray(older.variants) || Array.isArray(newer.variants)) {
       const variants = new Map();
       for (const variant of [...(older.variants || []), ...(newer.variants || [])]) {
@@ -281,14 +416,35 @@ function mergeChatMessages(remoteMessages, localMessages) {
   return [...merged.values()].sort((left, right) => left.createdAt - right.createdAt || left.id.localeCompare(right.id));
 }
 
-function mergeChatStores(remoteStore, localStore) {
+// Use the common baseline for independent edits. Keep the existing timestamp,
+// variant and image merge rules for changes to the same value.
+function rebaseChatValue(base, local, remote, combined) {
+  const previous = JSON.stringify(base);
+  if (JSON.stringify(local) === previous) return remote;
+  if (JSON.stringify(remote) === previous) return local;
+  if ([base, local, remote, combined].every(value => value && typeof value === "object" && !Array.isArray(value))) {
+    const keys = new Set([...Object.keys(local), ...Object.keys(remote)]);
+    return Object.fromEntries([...keys].map(key => [key, rebaseChatValue(base[key], local[key], remote[key], combined[key])])
+      .filter(([, value]) => value !== undefined));
+  }
+  if ([base, local, remote, combined].every(value => Array.isArray(value) && value.every(item => item?.id))) {
+    const [before, ours, theirs] = [base, local, remote].map(items => new Map(items.map(item => [item.id, item])));
+    const ordered = new Map(combined.map(item => [item.id, item]));
+    for (const item of [...local, ...remote]) if (!ordered.has(item.id) && !before.has(item.id)) ordered.set(item.id, item);
+    return [...ordered.values()].filter(item => !before.has(item.id) || (ours.has(item.id) && theirs.has(item.id)))
+      .map(item => rebaseChatValue(before.get(item.id), ours.get(item.id), theirs.get(item.id), item));
+  }
+  return combined;
+}
+
+function mergeChatStores(remoteStore, localStore, baseline = null) {
   const remoteChats = Array.isArray(remoteStore?.chats) ? remoteStore.chats.map(normalizeChat) : [];
   const localChats = Array.isArray(localStore?.chats) ? localStore.chats.map(normalizeChat) : [];
   const merged = new Map(remoteChats.map((chat) => [chat.id, chat]));
   for (const localChat of localChats) {
     const remoteChat = merged.get(localChat.id);
     if (!remoteChat) {
-      merged.set(localChat.id, localChat);
+      if (!baseline?.has(localChat.id)) merged.set(localChat.id, localChat);
       continue;
     }
     const newer = localChat.updatedAt >= remoteChat.updatedAt ? localChat : remoteChat;
@@ -297,7 +453,7 @@ function mergeChatStores(remoteStore, localStore) {
       Number(remoteChat.consultClearedAt || 0),
       Number(localChat.consultClearedAt || 0),
     );
-    const combined = {
+    let combined = {
       ...older,
       ...newer,
       createdAt: Math.min(localChat.createdAt, remoteChat.createdAt),
@@ -309,6 +465,18 @@ function mergeChatStores(remoteStore, localStore) {
         consultClearedAt,
       ),
     };
+    if (baseline?.has(localChat.id)) {
+      const base = normalizeChat(baseline.get(localChat.id));
+      combined = rebaseChatValue(base, localChat, remoteChat, combined);
+      if (remoteChat.messageWindow) combined.messageWindow = remoteChat.messageWindow;
+      combined.consultMessages = consultMessagesAfterClear(combined.consultMessages, consultClearedAt);
+      // A progress update from a second watcher cannot reopen a finished Consult job.
+      const previousJob = base.consultPendingJob?.job_id;
+      if (previousJob && combined.consultPendingJob?.job_id === previousJob) {
+        if (remoteChat.consultPendingJob?.job_id !== previousJob) combined.consultPendingJob = remoteChat.consultPendingJob;
+        else if (localChat.consultPendingJob?.job_id !== previousJob) combined.consultPendingJob = localChat.consultPendingJob;
+      }
+    }
     // A durable plot id is monotonic for the lifetime of its chat. Do not let a
     // stale normal-chat view erase it while resolving a cross-tab revision.
     const plotChat = localChat.plotId ? localChat : remoteChat.plotId ? remoteChat : null;
@@ -352,16 +520,39 @@ function withoutDeletedMessages(store, deletedMessageIds) {
   return { ...store, chats };
 }
 
-function applyChatStoreSnapshot(stored, { preserveActive = true } = {}) {
+function preserveEditorFields(storedChats) {
+  if (!unsubmitted.size) return storedChats;
+  const active = activeChat();
+  if (active && Object.hasOwn(unsubmitted.get(active.id) || {}, "studioSettings")) captureEditorSettings();
+  const liveChats = new Map(state.chats.map(chat => [chat.id, chat]));
+  return storedChats.map(stored => {
+    const before = unsubmitted.get(stored.id);
+    const live = before && liveChats.get(stored.id);
+    if (!live) return stored;
+    const merged = { ...stored };
+    for (const key of Object.keys(before)) {
+      // Only carry an actual edit across the refresh. Some controls send input
+      // before a value changes or when the user returns to the original value.
+      if (storageSignature(live[key]) !== storageSignature(before[key])) merged[key] = live[key];
+      before[key] = storageSnapshot(stored[key], key);
+    }
+    return merged;
+  });
+}
+
+function applyChatStoreSnapshot(stored, { preserveActive = true, serverChats = stored.chats } = {}) {
+  rememberSummaries(state.chatSummaries, stored);
   const previousActiveId = preserveActive ? state.activeChatId : null;
   const storedChats = Array.isArray(stored?.chats) ? stored.chats : [];
+  const existing = new Map(state.chats.map(chat => [chat.id, chat]));
+  // Preparations can still hold the chat across an awaited provider response.
   state.chats = deduplicateEmptyChats(
-    storedChats.map(normalizeChat),
+    preserveEditorFields(storedChats).map(chat => Object.assign(existing.get(chat.id) || {}, normalizeChat(chat))),
     previousActiveId || stored?.activeChatId,
   );
   acknowledgedChats.clear();
   acknowledgedSignatures.clear();
-  acknowledgeChats(storedChats, state.chats);
+  acknowledgeChats(serverChats, serverChats.map(normalizeChat), submittedChats());
   state.chatRevision = Number(stored?.revision || state.chatRevision);
   state.chatPageOffset = Number(stored?.nextOffset ?? storedChats.length);
   state.chatPageCursor = stored?.nextCursor || null;
@@ -390,7 +581,7 @@ function applyChatStoreSnapshot(stored, { preserveActive = true } = {}) {
 
 async function writeChatStore(snapshot, revision, deletedChatIds = [], deletedMessageIds = {}) {
   const body = await backgroundData('encode', {
-    ...snapshot, chats: changedRecords(snapshot.chats, acknowledgedSignatures),
+    ...snapshot,
     partial: true, revision, deletedChatIds, deletedMessageIds,
   });
   return api.fetchApi("/promptstudio/prompt-studio/chats", {
@@ -407,57 +598,50 @@ async function persistChats({ force = false } = {}) {
     lastMaintenance = Date.now();
     if (pruneExpiredConsultMessages()) renderConsultHistory();
   }
-  const saveMutationVersion = state.chatMutationVersion;
-  await writeDraft();
-  const deletedChatIds = [...state.chatDeletedIds];
-  const deletedMessageIds = deletedMessageIdsPayload();
+  const checkpoint = draftMutation;
   state.chatSaveInFlight = true;
+  let finishWrite;
+  storeWriteFinished = new Promise(resolve => { finishWrite = resolve; });
   try {
-    let snapshot = storageSnapshot({ activeChatId: state.activeChatId, chats: state.chats });
-    let response = await writeChatStore(snapshot, state.chatRevision, deletedChatIds, deletedMessageIds);
-    let data = await response.json().catch(() => ({}));
-    if (response.status === 409) {
+    let snapshot, response, data, deletedChatIds, deletedMessageIds, saveMutationVersion;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      saveMutationVersion = state.chatMutationVersion;
+      deletedChatIds = [...state.chatDeletedIds];
+      deletedMessageIds = deletedMessageIdsPayload();
+      snapshot = storageSnapshot({ activeChatId: state.activeChatId, chats: changedRecords(submittedChats(), acknowledgedSignatures) });
+      response = await writeChatStore(snapshot, state.chatRevision, deletedChatIds, deletedMessageIds);
+      data = await response.json().catch(() => ({}));
+      if (response.status !== 409 || attempt === 3) break;
+      const mutation = state.chatMutationVersion;
+      const pageVersion = messagePageVersion;
+      const editedChats = changedRecords(submittedChats(), acknowledgedSignatures);
       const latestResponse = await api.fetchApi(chatPageUrl({
         limit: Math.min(CHAT_PAGE_MAX, Math.max(CHAT_PAGE_SIZE, state.chatPageOffset)),
         includeActive: true,
+        editedChats,
       }));
       const latest = await latestResponse.json().catch(() => ({}));
       requireHistoryIndex(latest, draftContainer(), '/promptstudio/prompt-studio/chats', loadChats);
       if (!latestResponse.ok) throw new Error(latest.error || `Chat synchronization failed (${latestResponse.status}).`);
       validateStoreResponse(latest, 'chats');
-      acknowledgeChats(latest.chats || []);
-      const deleted = new Set(deletedChatIds);
+      if (mutation !== state.chatMutationVersion || pageVersion !== messagePageVersion) continue;
       const filteredLatest = withoutDeletedMessages({
         ...latest,
-        chats: (latest.chats || []).filter((chat) => !deleted.has(chat?.id)),
-      }, deletedMessageIds);
-      snapshot = mergeChatStores(filteredLatest, {
+        chats: latest.chats.filter(chat => !state.chatDeletedIds.has(chat.id)),
+      }, deletedMessageIdsPayload());
+      const merged = mergeChatStores(filteredLatest, {
         activeChatId: state.activeChatId,
-        chats: structuredClone(state.chats),
-      });
-      const mergedMutationVersion = state.chatMutationVersion;
-      response = await writeChatStore(snapshot, Number(latest.revision || 0), deletedChatIds, deletedMessageIds);
-      data = await response.json().catch(() => ({}));
-      if (response.ok) validateStoreResponse(data);
-      if (response.ok && state.chatMutationVersion === mergedMutationVersion) {
-        applyChatStoreSnapshot({
-          ...snapshot,
-          revision: data.revision,
-          total: latest.total,
-          nextOffset: latest.nextOffset,
-          nextCursor: latest.nextCursor,
-          hasMore: latest.hasMore,
-        }, { preserveActive: true });
-      }
+        chats: editedChats,
+      }, acknowledgedChats);
+      applyChatStoreSnapshot({ ...latest, ...merged }, { serverChats: latest.chats });
     }
     if (!response.ok) throw new Error(data.error || `Chat save failed (${response.status}).`);
     validateStoreResponse(data);
     void submissionJournal.acknowledge(snapshot.chats, deletedChatIds).catch(error => console.warn('Submission checkpoint cleanup failed.', error));
-    const changed = changedRecords(snapshot.chats, acknowledgedSignatures);
-    const signatures = new Map(changed.map(chat => [chat.id, storageSignature(chat)]));
-    for (const [id, serialized] of await backgroundData('records', changed)) {
-      acknowledgedChats.set(id, serialized);
-      acknowledgedSignatures.set(id, signatures.get(id));
+    const changed = snapshot.chats;
+    for (const chat of changed) {
+      acknowledgedChats.set(chat.id, chat);
+      acknowledgedSignatures.set(chat.id, storageSignature(chat));
     }
     const retained = new Set(state.chats.map(chat => chat.id));
     for (const id of acknowledgedChats.keys()) if (!retained.has(id)) {
@@ -465,7 +649,9 @@ async function persistChats({ force = false } = {}) {
       acknowledgedSignatures.delete(id);
     }
     savedMutationVersion = saveMutationVersion;
-    if (state.chatMutationVersion === savedMutationVersion) draftContainer()?.querySelector('[data-chat-save-failure]')?.remove();
+    state.chatSaveError = null;
+    dismissedSaveError = null;
+    draftContainer()?.querySelector('[data-chat-save-failure]')?.remove();
     state.chatRevision = Number(data.revision || state.chatRevision);
     if (state.chatMutationVersion === saveMutationVersion) {
       deletedChatIds.forEach((chatId) => state.chatDeletedIds.delete(chatId));
@@ -476,15 +662,19 @@ async function persistChats({ force = false } = {}) {
       }
     }
     state.chatSyncChannel?.postMessage({ type: "chat-store-updated", revision: state.chatRevision });
-    // Refresh the recovery copy after acknowledgement: saved chat history no longer
-    // belongs in it, but a newer edit or unsent composer must still be protected.
+    await draftOutbox.acknowledge(draftTabKey('image'), checkpoint).catch(() => {});
+    clearDraftStorageFailure(draftContainer());
+  } catch (error) {
     await writeDraft();
+    throw error;
   } finally {
     state.chatSaveInFlight = false;
+    finishWrite();
+    if (announcedRevision > state.chatRevision) void refreshChatsFromServer();
   }
 }
 
-function saveChats({ immediate = false } = {}) {
+function saveChats() {
   // Initialization must not replace an existing browser draft with an empty one.
   if (!state.chatStoreLoaded && !state.chats.length) return;
   const previousChatIds = new Set(state.chats.map((chat) => chat.id));
@@ -493,30 +683,27 @@ function saveChats({ immediate = false } = {}) {
   previousChatIds.forEach((chatId) => {
     if (!retainedChatIds.has(chatId)) state.chatDeletedIds.add(chatId);
   });
+  for (const id of unsubmitted.keys()) if (!retainedChatIds.has(id)) unsubmitted.delete(id);
   state.chatMutationVersion += 1;
-  draftScheduler.schedule();
   if (state.chatPersistenceBlocked || !state.chatStoreLoaded) return;
-  if (state.chatSaveTimer) clearTimeout(state.chatSaveTimer);
-  const persist = () => {
-    state.chatSaveTimer = null;
-    state.chatSaveChain = state.chatSaveChain
-      .catch(() => {})
-      .then(() => backgroundTask(persistChats))
-      .catch((error) => showChatFailure(error));
-  };
-  if (immediate) {
-    persist();
-    return state.chatSaveChain;
+  if (!saveQueued) {
+    saveQueued = true;
+    state.chatSaveChain = state.chatSaveChain.catch(() => {}).then(() => backgroundTask(async () => {
+      saveQueued = false;
+      await persistChats();
+    })).catch(error => showChatFailure(error));
   }
-  state.chatSaveTimer = setTimeout(persist, 150);
+  return state.chatSaveChain;
 }
 
 async function refreshChatsFromServer({ force = false } = {}) {
   if (!state.chatStoreLoaded || state.chatPersistenceBlocked || state.chatSyncInFlight || state.chatPageLoading || draftReviewInFlight) return;
-  if (!force && (state.chatSaveTimer || state.chatSaveInFlight || state.busy)) return;
-  // A failed save stays dirty after its timer and request have finished.
+  if (state.chatSaveInFlight || saveQueued) return;
+  // A failed save stays dirty until another submission succeeds.
   if (state.chatMutationVersion !== savedMutationVersion) return;
   const syncMutationVersion = state.chatMutationVersion;
+  const pageVersion = messagePageVersion;
+  const requestedRevision = announcedRevision;
   state.chatSyncInFlight = true;
   try {
     const response = await api.fetchApi(chatPageUrl({
@@ -532,39 +719,42 @@ async function refreshChatsFromServer({ force = false } = {}) {
     if (Number(stored.revision || 0) <= state.chatRevision) return;
     // A generation or other local action may have changed chat state while this request was in flight.
     // Keep that state authoritative; its pending save will merge against the newer server revision.
-    if (state.chatMutationVersion !== syncMutationVersion || draftReviewInFlight) return;
+    if (state.chatMutationVersion !== syncMutationVersion || messagePageVersion !== pageVersion || draftReviewInFlight) return;
+    if (state.chatSaveInFlight) return;
     applyChatStoreSnapshot(stored, { preserveActive: true });
   } catch (error) {
     if (force) setStatus(error.message || "Chat history could not be synchronized.", "warning");
   } finally {
     state.chatSyncInFlight = false;
+    if (announcedRevision > requestedRevision && announcedRevision > state.chatRevision) void refreshChatsFromServer();
   }
 }
 
 function setupChatSync() {
-  if (state.panel && !state.panel.dataset.draftInputAttached) {
-    state.panel.dataset.draftInputAttached = 'true';
-    state.panel.addEventListener('input', event => {
-      if (event.target.id === 'promptstudio-revision') draftScheduler.schedule();
-    });
-  }
   if (!state.chatSyncTimer) {
-    state.chatSyncTimer = window.setInterval(() => refreshChatsFromServer(), 1250);
+    const onRevision = (revision) => {
+      if (!Number.isSafeInteger(revision) || revision <= state.chatRevision) return;
+      announcedRevision = Math.max(announcedRevision, revision);
+      void refreshChatsFromServer();
+    };
+    api.addEventListener("promptstudio-chat-revision", event => onRevision(event.detail?.revision));
+    api.addEventListener("reconnected", () => refreshChatsFromServer());
+    // Also reconcile missed events after sleep, a socket outage or an older server.
+    state.chatSyncTimer = window.setInterval(() => {
+      if (!state.panel?.ownerDocument.hidden) void refreshChatsFromServer();
+    }, 30000);
     window.addEventListener("focus", () => refreshChatsFromServer());
-    window.addEventListener("pagehide", () => draftScheduler.flush());
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") refreshChatsFromServer();
-      else draftScheduler.flush();
     });
+    if (typeof BroadcastChannel === "function") {
+      const channel = new BroadcastChannel(CHAT_SYNC_CHANNEL);
+      channel.addEventListener("message", event => {
+        if (event.data?.type === "chat-store-updated") onRevision(event.data.revision);
+      });
+      state.chatSyncChannel = channel;
+    }
   }
-  if (typeof BroadcastChannel !== "function" || state.chatSyncChannel) return;
-  const channel = new BroadcastChannel(CHAT_SYNC_CHANNEL);
-  channel.addEventListener("message", (event) => {
-    if (event.data?.type !== "chat-store-updated") return;
-    if (Number(event.data.revision || 0) <= state.chatRevision) return;
-    refreshChatsFromServer();
-  });
-  state.chatSyncChannel = channel;
 }
 
 async function loadOlderChats() {
@@ -585,6 +775,7 @@ async function loadOlderChats() {
     requireHistoryIndex(stored, draftContainer(), '/promptstudio/prompt-studio/chats', loadChats);
     validateStoreResponse(stored, 'chats');
     const existingIds = new Set(state.chats.map((chat) => chat.id));
+    rememberSummaries(state.chatSummaries, stored, true);
     for (const chat of Array.isArray(stored.chats) ? stored.chats.map(normalizeChat) : []) {
       if (!existingIds.has(chat.id) && !state.chatDeletedIds.has(chat.id)) {
         state.chats.push(chat);
@@ -606,7 +797,7 @@ async function loadOlderChats() {
 }
 
 async function loadChats() {
-  let recoveredOrMigratedPromptState = false;
+  let recoveredSubmission = false;
   // Preserve sessions written while initial history loading was unavailable.
   const pendingChats = !state.chatStoreLoaded ? state.chats.filter(chat => (
     chat.initialized || chat.mainPrompt || chat.finalPrompt || chat.messages?.length || chat.consultMessages?.length
@@ -625,18 +816,8 @@ async function loadChats() {
     requireHistoryIndex(stored, draftContainer(), '/promptstudio/prompt-studio/chats', loadChats);
     validateStoreResponse(stored, 'chats');
     const storedChats = Array.isArray(stored.chats) ? stored.chats : [];
+    rememberSummaries(state.chatSummaries, stored);
     const normalizedChats = storedChats.map(normalizeChat);
-    recoveredOrMigratedPromptState = normalizedChats.some((chat, index) => {
-      const storedChat = storedChats[index];
-      return (
-        (!String(storedChat?.currentPrompt || "").trim() && Boolean(chat.currentPrompt.trim()))
-        || typeof storedChat?.mainPrompt !== "string"
-        || typeof storedChat?.finalPrompt !== "string"
-        || !storedChat?.studioSettings
-        || JSON.stringify(storedChat?.studioSettings) !== JSON.stringify(chat.studioSettings)
-        || (Array.isArray(storedChat?.versions) && storedChat.versions.some((version) => typeof version !== "object"))
-      );
-    });
     state.chatRevision = Number(stored.revision || 0);
     state.chatDeletedIds.clear();
     state.chats = deduplicateEmptyChats(normalizedChats, stored.activeChatId);
@@ -651,7 +832,6 @@ async function loadChats() {
     state.chatPageCursor = stored.nextCursor || null;
     state.chatTotal = Number(stored.total ?? state.chats.length);
     state.chatHasMore = Boolean(stored.hasMore) && state.chats.length < state.chatTotal;
-    recoveredOrMigratedPromptState ||= state.chats.length !== normalizedChats.length;
     state.chatStoreLoaded = true;
     state.chatPersistenceBlocked = false;
     savedMutationVersion = state.chatMutationVersion;
@@ -664,13 +844,24 @@ async function loadChats() {
         draftMutation = Math.max(draftMutation, Number(draft.mutation) || 0);
         if (Number(draft.revision) === state.chatRevision && Array.isArray(draft.chats)) {
           const deleted = new Set(draft.deletedChatIds || []);
-          const merged = withoutDeletedMessages(mergeChatStores({chats:state.chats}, draft), draft.deletedMessageIds || {});
-          state.chats = merged.chats.filter(chat=>!deleted.has(chat.id));
+          const affected = new Set(draft.chats.map(chat => chat.id));
+          // A recovery copy can belong to a collapsed chat outside the current page.
+          const missing = [...new Set([...affected, draft.activeChatId])].filter(id => id && !state.chats.some(chat => chat.id === id));
+          if (missing.length) {
+            const current = await readDraftReviewStore(missing);
+            if (current.revision !== state.chatRevision) throw new Error("History changed during draft recovery. Reload to review your saved draft.");
+            for (const chat of current.chats.filter(chat => missing.includes(chat.id))) {
+              acknowledgeChats([chat]);
+              state.chats.push(chat);
+            }
+          }
+          const merged = mergeChatStores({chats:state.chats.filter(chat => affected.has(chat.id))}, draft);
+          const combined = [...state.chats.filter(chat => !affected.has(chat.id)), ...merged.chats];
+          state.chats = withoutDeletedMessages({chats:combined}, draft.deletedMessageIds || {}).chats.filter(chat=>!deleted.has(chat.id));
           for (const id of deleted) state.chatDeletedIds.add(id);
           for (const [id,ids] of Object.entries(draft.deletedMessageIds || {})) state.chatDeletedMessageIds.set(id,new Set(ids));
           if (state.chats.some(chat=>chat.id===draft.activeChatId)) state.activeChatId=draft.activeChatId;
           restoredComposerText = draft.composerText || null;
-          recoveredOrMigratedPromptState ||= draft.chats.length > 0 || deleted.size > 0;
         } else if (draft.chats?.length || draft.deletedChatIds?.length || Object.keys(draft.deletedMessageIds || {}).length || draft.composerText) {
           await archiveDraft(draftOutbox, draftTabKey('image'), draft);
         }
@@ -678,23 +869,34 @@ async function loadChats() {
       await showRecoveredDrafts();
     } catch (error) { showDraftStorageFailure(draftContainer(),{chats:state.chats},error.message); }
     try {
+      const restored = new Set();
       if (await submissionJournal.restore(state.chats, async id => {
-        const response = await api.fetchApi(`/promptstudio/prompt-studio/chats?chat_id=${encodeURIComponent(id)}`);
+        const response = await api.fetchApi(`/promptstudio/prompt-studio/chats?chat_id=${encodeURIComponent(id)}&message_limit=${CHAT_MESSAGE_PAGE_SIZE}`);
         if (response.status === 404) return null;
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Submission history could not be recovered.');
         validateStoreResponse(data, 'chats');
-        return data.chats.find(chat => chat.id === id);
+        const raw = data.chats.find(chat => chat.id === id);
+        if (!raw) return null;
+        const chat = normalizeChat(raw);
+        acknowledgeChats([raw], [chat]);
+        return chat;
+      }, owner => restored.add(owner.id), async (owner, messageId) => {
+        if (!owner.messageWindow?.remaining) return null;
+        const params = new URLSearchParams({chat_id:owner.id, message_limit:"1", message_id:messageId});
+        const response = await api.fetchApi('/promptstudio/prompt-studio/chats?' + params);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Saved submission could not be checked.");
+        return data.chats[0]?.messages.find(message => message.id === messageId);
       })) {
-        state.chats = state.chats.map(normalizeChat);
+        state.chats = state.chats.map(chat => restored.has(chat.id) ? normalizeChat(chat) : chat);
         if (!state.chats.some(chat => chat.id === state.activeChatId)) state.activeChatId = state.chats[0]?.id || null;
-        recoveredOrMigratedPromptState = true;
+        recoveredSubmission = true;
       }
     } catch (error) { showChatFailure(error); }
     for (const chat of pendingChats) {
       if (!state.chats.some(saved => saved.id === chat.id)) {
         state.chats.push(chat);
-        recoveredOrMigratedPromptState = true;
       }
     }
     if (pendingChats.some(chat => chat.id === pendingActiveId)) state.activeChatId = pendingActiveId;
@@ -713,7 +915,7 @@ async function loadChats() {
     const chat = normalizeChat({ ...newChatWorkflowSelections(), studioSettings: newChatStudioSettings() });
     state.chats.push(chat);
     state.activeChatId = chat.id;
-    if (state.chatStoreLoaded) saveChats({ immediate: true });
+    // The empty workspace becomes durable on its first submission.
   }
   const chat = activeChat();
   if (chat) {
@@ -726,7 +928,7 @@ async function loadChats() {
     if (input) input.value = restoredComposerText;
     restoredComposerText = null;
   }
-  if (recoveredOrMigratedPromptState) saveChats({ immediate: true });
+  if (recoveredSubmission) saveChats({ immediate: true });
   if (state.chatStoreLoaded) {
     draftContainer()?.querySelector('[data-chat-load-failure]')?.remove();
     recoverStudioSubmissions?.();
@@ -737,9 +939,8 @@ async function loadChats() {
 
   return {
     async flushChatStore() {
+      submitChatFields(activeChat());
       if (!state.chatStoreLoaded || state.chatPersistenceBlocked) throw new Error("Resolve the history loading or saving error first.");
-      clearTimeout(state.chatSaveTimer);
-      state.chatSaveTimer = null;
       await state.chatSaveChain;
       await persistChats({ force: true });
       if (savedMutationVersion !== state.chatMutationVersion) throw new Error("History is still changing. Wait for current work to finish.");
@@ -753,12 +954,16 @@ async function loadChats() {
     },
     applyChatStoreSnapshot,
     loadChats,
+    loadChatDetail,
+    loadEarlierMessages,
     loadOlderChats,
     mergeChatMessages,
     mergeChatStores,
     persistChats,
     refreshChatsFromServer,
     saveChats,
+    stageChatFields,
+    submitChatFields,
     setupChatSync,
     writeChatStore,
   };

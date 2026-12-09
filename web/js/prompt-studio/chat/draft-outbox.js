@@ -3,32 +3,6 @@ import { storageSnapshot } from '../core/storage-snapshot.js';
 
 // Durable intent only: recovering a record never executes a queue request.
 const MAX_DRAFT_BYTES = 32 * 1024 * 1024;
-// Capture the latest state after an edit burst, never in the input handler.
-// The deadline also checkpoints drafts during continuous typing.
-export function createDraftScheduler(write, { delay = 300, maxWait = 1200 } = {}) {
-  let timer = null;
-  let deadline = null;
-  const cancel = () => {
-    clearTimeout(timer);
-    clearTimeout(deadline);
-    timer = deadline = null;
-  };
-  const flush = () => {
-    if (timer === null) return;
-    cancel();
-    return write();
-  };
-  return {
-    schedule() {
-      if (deadline === null) deadline = setTimeout(flush, maxWait);
-      clearTimeout(timer);
-      timer = setTimeout(flush, delay);
-    },
-    flush,
-    cancel,
-  };
-}
-
 export function draftTabKey(product, storage) {
   const key = 'promptstudio.draft.tab.v1';
   try {
@@ -85,7 +59,7 @@ export function createDraftOutbox({database='promptstudio-draft-outbox-v1', inde
         }
         catch (error) { pending.delete(id); reject(error); }
       });
-      const methods = Object.fromEntries(['put', 'putReceipt', 'get', 'list', 'acknowledge', 'remove', 'close']
+      const methods = Object.fromEntries(['put', 'putReceipt', 'get', 'list', 'keys', 'acknowledge', 'remove', 'close']
         .map(method => [method, (...args) => call(method, args)]));
       // Slow IndexedDB writes must not accumulate unlimited cloned archives in
       // the worker's message queue. Keep only the latest pending checkpoint per
@@ -126,7 +100,7 @@ export function createDraftOutbox({database='promptstudio-draft-outbox-v1', inde
         },
       };
       // Reads, acknowledgements, and explicit puts are ordering barriers.
-      for (const method of ['put', 'get', 'list', 'acknowledge', 'remove', 'close']) {
+      for (const method of ['put', 'get', 'list', 'keys', 'acknowledge', 'remove', 'close']) {
         result[method] = (...args) => {
           flush();
           const operation = methods[method](...args);
@@ -171,8 +145,12 @@ export function createDraftOutbox({database='promptstudio-draft-outbox-v1', inde
       let draft={...record,key,version:1,saved_at:Date.now()};
       if (draft.chatBaseline) {
         const baseline = draft.chatBaseline;
-        draft.chats = draft.chats.filter(chat => baseline[chat.id] !== JSON.stringify(chat));
-        draft.baseChats = draft.chats.map(chat => baseline[chat.id]).filter(Boolean).map(text => JSON.parse(text));
+        draft.chats = draft.chats.filter(chat => {
+          const value = baseline[chat.id];
+          return !value || (typeof value === 'string' ? value : JSON.stringify(value)) !== JSON.stringify(chat);
+        });
+        draft.baseChats = draft.chats.map(chat => baseline[chat.id]).filter(Boolean)
+          .map(value => typeof value === 'string' ? JSON.parse(value) : value);
         delete draft.chatBaseline;
       }
       if (!ownsRecords) draft = structuredClone(draft);
@@ -181,6 +159,7 @@ export function createDraftOutbox({database='promptstudio-draft-outbox-v1', inde
     },
     get: key => transaction('readonly',(store,done)=>{const request=store.get(key);request.onsuccess=()=>done(request.result||null);}),
     list: () => transaction('readonly',(store,done)=>{const request=store.getAll();request.onsuccess=()=>done(request.result);}),
+    keys: () => transaction('readonly',(store,done)=>{const request=store.getAllKeys();request.onsuccess=()=>done(request.result);}),
     // A late server acknowledgement must not delete a newer local edit.
     acknowledge: (key,mutation) => transaction('readwrite',(store,done)=>{
       const request=store.get(key);request.onsuccess=()=>{

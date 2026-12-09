@@ -1037,7 +1037,7 @@ Set a password of at least 12 characters before starting ComfyUI, then listen on
 
 ```powershell
 $env:PROMPT_STUDIO_LAN_PASSWORD = "replace-with-a-long-unique-password"
-C:\EasyDiffusion\ComfyUI\venv\Scripts\python.exe C:\EasyDiffusion\ComfyUI\main.py --listen 0.0.0.0 --port 8188
+E:\EasyDiffusion\ComfyUI\venv\Scripts\python.exe E:\EasyDiffusion\ComfyUI\main.py --listen 0.0.0.0 --port 8188
 ```
 
 Open Prompt Studio from a LAN device by replacing the example address with the ComfyUI machine's private IPv4 or IPv6 address:

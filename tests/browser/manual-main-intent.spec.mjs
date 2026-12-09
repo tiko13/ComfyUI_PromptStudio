@@ -63,8 +63,9 @@ try {
   assert.equal(chat.mainPrompt,before);
   assert.deepEqual(chat.intentProvenance,metadata,'Undo restores the original constraints');
 
-  // Persist an input draft without blur, then rebuild after reload.
+  // Submit the manual edit, then rebuild after reload.
   await editor.fill(edited);
+  await page.locator('#promptstudio-save-changes').click();
   await page.evaluate(async()=>{
     const {state}=await import('/extensions/ComfyUI_PromptStudio/js/prompt-studio/core/state.js');
     for(let attempt=0;attempt<100;attempt++) {

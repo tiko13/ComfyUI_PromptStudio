@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {startFixture} from "./fixture.mjs";
+import {consultAnswerText, normalizeConsultMessage} from "../../web/js/prompt-studio/consult/model.js";
 
 const fixture = await startFixture();
 try {
@@ -9,8 +10,70 @@ try {
   });
   const page = await fixture.newPage();
   await page.locator("#promptstudio-toggle-consult").click();
-  for (const width of [1280, 390]) {
+  const transcript = "**1. Frame the task**\nDraft\n**2. Create a field-specific expert panel**\nNotes\n**Final Answer**\nKeep this reply.";
+  let request;
+  await page.route("**/promptstudio/prompt-studio/chat", route => {
+    request = route.request().postDataJSON();
+    return route.fulfill({json: {message: transcript}});
+  });
+  await page.locator("#promptstudio-consult-input").fill("Help me refine a prompt.");
+  await page.locator("#promptstudio-consult-send").click();
+  const answer = page.locator(".promptstudio-consult-message-assistant .promptstudio-consult-message-text");
+  await answer.filter({hasText:"Keep this reply."}).waitFor();
+  assert.equal(await answer.textContent(), "Keep this reply.");
+  assert.equal(request.thinking_mode, "Disabled");
+  const saved = normalizeConsultMessage({role:"assistant", variants:[{text:transcript}, {text:"<think>private</think>Alternate reply"}]});
+  assert.equal(saved.variants[0].text, "Keep this reply.");
+  assert.equal(saved.text, "Alternate reply");
+  assert.equal(consultAnswerText("<thinking>unfinished"), "");
+  assert.equal(consultAnswerText("<|channel>thought\nhidden<channel|>Hello"), "Hello");
+  assert.equal(normalizeConsultMessage({role:"user", text:transcript}).text, transcript);
+  const ordinaryHeading = "Example\n**Final Answer**\nExample text";
+  assert.equal(consultAnswerText(ordinaryHeading), ordinaryHeading);
+  const consult = page.locator("#promptstudio-consult");
+  const history = page.locator("#promptstudio-consult-history");
+  const tools = page.locator("#promptstudio-consult-tools");
+  const draft = page.locator("#promptstudio-consult-input");
+  const settings = page.locator("#promptstudio-consult-toggle-generation-settings");
+  const attachments = page.locator("#promptstudio-consult-toggle-attachments");
+  const back = page.getByRole("button", {name:"Back to chat"});
+  await draft.fill("Keep this draft");
+  for (const width of [1440, 1024, 390]) {
     await page.setViewportSize({width, height: 900});
+    const composer = await page.locator("#promptstudio-consult-input").boundingBox();
+    const send = await page.locator("#promptstudio-consult-send").boundingBox();
+    assert.ok(composer.height <= 50 && send.x >= composer.x + composer.width);
+    const closed = await consult.boundingBox();
+    const readingArea = await history.boundingBox();
+    assert.ok(closed.height < 450, "Short conversations should fit their contents");
+    if (width === 1440) assert.equal(closed.width, 880);
+    await settings.click();
+    assert.equal(await page.locator("#promptstudio-consult-thinking option:checked").textContent(), "Use main setting (Off)");
+    async function checkToolsLayout() {
+      const box = await tools.boundingBox();
+      assert.equal(await back.evaluate(el => el === document.activeElement), true);
+      if (width === 390) {
+        assert.ok(await history.isHidden());
+        assert.ok(box.width <= closed.width && box.width >= closed.width - 2);
+      } else {
+        assert.ok(box.x + box.width <= readingArea.x);
+        assert.deepEqual(await history.boundingBox(), readingArea);
+        assert.deepEqual(await draft.boundingBox(), composer);
+        assert.ok((await consult.boundingBox()).width > closed.width);
+      }
+    }
+    await checkToolsLayout();
+    if (width === 390) await back.click();
+    await attachments.click();
+    await checkToolsLayout();
+    assert.ok(await page.locator("#promptstudio-consult-generation-settings").isHidden());
+    await page.locator("#promptstudio-consult-attach-main").check();
+    assert.equal(await page.locator("#promptstudio-consult-attachment-summary").textContent(), "1 context");
+    await page.keyboard.press("Escape");
+    assert.ok(await tools.isHidden());
+    assert.ok(await attachments.evaluate(el => el === document.activeElement));
+    assert.deepEqual(await history.boundingBox(), readingArea);
+    assert.equal(await draft.inputValue(), "Keep this draft");
     await page.evaluate(async () => {
       const m = await import("/extensions/ComfyUI_PromptStudio/js/prompt_studio.js");
       const {state} = await import("/extensions/ComfyUI_PromptStudio/js/prompt-studio/core/state.js");
@@ -46,6 +109,21 @@ try {
     } else await cancel.click();
     await page.waitForFunction(() => !document.querySelector(".promptstudio-consult-message-pending"));
   }
+  await page.setViewportSize({width:1440, height:900});
+  await page.route("**/promptstudio/prompt-studio/chat", route => route.fulfill({json:{message:"A longer conversation.\n".repeat(150)}}));
+  await draft.fill("Give me the full version");
+  await page.locator("#promptstudio-consult-send").click();
+  await answer.filter({hasText:"A longer conversation."}).waitFor();
+  const longWindow = await consult.boundingBox();
+  assert.equal(longWindow.height, 680);
+  const position = await history.evaluate(el => { el.scrollTop = 90; return el.scrollTop; });
+  assert.ok(position > 0);
+  await attachments.click();
+  await page.getByText("Experiment and agent options", {exact:true}).click();
+  assert.equal((await consult.boundingBox()).height, longWindow.height);
+  assert.equal(await history.evaluate(el => el.scrollTop), position);
+  await back.click();
+  assert.equal(await history.evaluate(el => el.scrollTop), position);
   assert.deepEqual(fixture.errors, []);
-  console.log("PASS consultation progress layout, live token updates and keyboard/mouse cancellation at desktop/mobile widths");
+  console.log("PASS Consult side panels, draft, scroll and focus retention, progress and cancellation at desktop, tablet and phone widths");
 } finally { await fixture.close(); }

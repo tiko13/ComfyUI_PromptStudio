@@ -8,10 +8,14 @@ try {
     loraNodes:[{id:'3'}], modelNodes:[{id:'4'}], resultNodeIds:['5'], resultFields:['images'],
     snapshot:{workflow:{nodes:[],links:[]},output:{
       1:{class_type:'KCPP_PromptSlot',inputs:{prompt:'Default',aspect_ratio:'1:1 (Square)',megapixels:1,multiple:16}},
-      2:{class_type:'KCPP_PromptStudioSampler',inputs:{seed:17,steps:20,cfg:3}},
+      2:{class_type:'KCPP_PromptStudioSampler',inputs:{seed:17,steps:20,cfg:3,prompt:['9',0],color:['10',0],depth:['11',0]}},
       3:{class_type:'KCPP_PromptStudioLoraLoader',inputs:{lora_stack_json:'[]'}},
       4:{class_type:'KCPP_PromptStudioModelLoader',inputs:{unet_name:'default.safetensors'}},
       5:{class_type:'SaveImage',inputs:{images:['2',0]}},
+      8:{class_type:'CreateBoundingBoxes',inputs:{width:['1',2],height:['1',3],bboxes:'[]'}},
+      9:{class_type:'MOSSImageLayoutPrompt',inputs:{prompt:['1',0],element:['8',2],width:['1',2],height:['1',3]}},
+      10:{class_type:'PS_StructureInput',inputs:{control_key:'color',guide_types:'color',reference_json:''}},
+      11:{class_type:'PS_StructureInput',inputs:{control_key:'depth',guide_types:'depth',reference_json:''}},
     }},
     additionalInputs:[{id:'steps',targetNodeId:'2',targetInputName:'steps',schema:{type:'INT',min:1,max:100},defaultValue:20}],
   };
@@ -35,7 +39,7 @@ try {
   await fixture.context.route('**/js/prompt_studio.js',async route => {
     const response = await route.fetch();
     await route.fulfill({response,body:await response.text()+
-      '\nexport {appendMessage,activateChat,saveChats,flushChatStore,renderChatHistory,refreshWorkflowControls};'});
+      '\nexport {appendMessage,activateChat,saveChats,flushChatStore,renderChatHistory,refreshWorkflowControls,promptNeedsRender};'});
   });
   const page = await fixture.newPage();
   const current = () => page.evaluate(async () => {
@@ -63,6 +67,17 @@ try {
       Object.assign(snapshot.output['2'].inputs,{seed:98765,steps:37,cfg:6.5});
       snapshot.output['3'].inputs.lora_stack_json = JSON.stringify([{name:'saved.safetensors',strength:0.65}]);
       snapshot.output['4'].inputs.unet_name = 'saved-model.safetensors';
+      const spatial = await import('/extensions/ComfyUI_PromptStudio/js/prompt-studio/generation/spatial-inputs.js');
+      const layout = spatial.normalizeSpatialInput({alignment:'crop', elements:[
+        {id:'saved-character',type:'character',x:.123456,y:.2,width:.3,height:.4,description:'Saved person',palette:['#abcdef']},
+        {id:'saved-text',type:'text',x:.5,y:.5,width:.2,height:.1,text:'OPEN'},
+      ], guides:{color:{kind:'color',image:{filename:'colors.png',subfolder:'maps',type:'input'},layoutSignature:'saved-signature'},
+        depth:{kind:'depth',input:'photo',invert:true,enabled:!previewCopy,image:{filename:'depth.png',type:'output'}}}});
+      spatial.applySpatialInputs(snapshot,state.workflowProfiles[0],layout);
+      if (!previewCopy) delete snapshot.promptStudioSpatialInputs; // Images saved before editor metadata existed.
+      chat.spatialInputs = {[state.workflowProfiles[0].id]:spatial.normalizeSpatialInput({elements:[{description:'Later source edits'}]})};
+      if (index===0) snapshot.promptStudioSettings = {use_llm_amplification:true,style_modifier:'warm palette'};
+      if (index===1 && previewCopy) snapshot.promptStudioSettings = {use_llm_amplification:false};
       if (index===2) snapshot.promptStudioSettings = {randomize_seed:false,auto_advance_source:false,use_latest_image_context:false};
       m.appendMessage('assistant','Saved result',{
         mainPrompt:'Main with  exact spacing',canonicalPrompt:'Final saved prompt',executionPrompt:'Execution only',
@@ -70,7 +85,7 @@ try {
           ...(previewCopy ? [{filename:'selected.png',type:'output',subfolder:'batch'}] : [])],generationAction:action,
         workflowProfileId:action==='create' ? state.workflowProfiles[0].id : previewCopy ? `${action}-saved` : 'removed-'+action,
         workflowName:'Original workflow',generationSnapshot:snapshot,
-        llmAmplified:index===1,controlsFingerprint:JSON.stringify(['Default','None','None','warm palette','','Keep the tower','None',90]),
+        llmAmplified:index===1,controlsFingerprint:index===0 && previewCopy ? '' : JSON.stringify(['Default','None','None','warm palette','','Keep the tower','None',90]),
         loraState:[{nodeId:'3',selections:[{name:'saved.safetensors',strength:0.65}]}],
         modelState:[{nodeId:'4',modelName:'saved-model.safetensors'}],
         sourceImage:action==='create' ? null : {filename:'base.png',type:'input',subfolder:''},
@@ -103,8 +118,19 @@ try {
       assert.equal(chat.editPromptMode,'edit_instruction');
     };
     await assertWorkflows();
-    assert.equal(chat.mainPrompt,source.record.mainPrompt);
-    assert.equal(chat.finalPrompt,source.record.canonicalPrompt);
+    const assertPromptMode = async () => {
+      const expectedMode = index===0 || (index===1 && !previewCopy);
+      assert.equal(chat.studioSettings.use_llm_amplification,expectedMode);
+      assert.equal(await page.locator('#promptstudio-use-llm-amplification').isChecked(),expectedMode);
+      assert.equal(await page.locator('#promptstudio-main-prompt').inputValue(),source.record.mainPrompt);
+      assert.equal(await page.locator('#promptstudio-current-prompt').inputValue(),source.record.canonicalPrompt);
+      assert.equal(chat.mainPrompt,source.record.mainPrompt);
+      assert.equal(chat.finalPrompt,source.record.canonicalPrompt);
+      assert.equal(await page.evaluate(async () =>
+        (await import('/extensions/ComfyUI_PromptStudio/js/prompt_studio.js')).promptNeedsRender()),false,
+      'Copying preserves the saved Final without marking it for regeneration');
+    };
+    await assertPromptMode();
     assert.equal(chat.messages.length,previewCopy || index===1 ? 1 : 0);
     if (previewCopy || index===1) {
       assert.equal(await preview.isHidden(),true);
@@ -117,6 +143,16 @@ try {
     assert.equal(chat.pendingGeneration.action,action);
     assert.deepEqual(chat.pendingGeneration.generationSnapshot,source.record.generationSnapshot);
     assert.deepEqual(chat.pendingGeneration.workflowReferenceInputs,source.record.workflowReferenceInputs);
+    const copiedSpatial = structuredClone(chat.spatialInputs[source.record.workflowProfileId]);
+    assert.deepEqual(copiedSpatial.elements.map(e=>e.description),['Saved person','']);
+    assert.equal(copiedSpatial.elements[0].type,'character');
+    assert.equal(copiedSpatial.elements[0].x,previewCopy ? .123456 : .123);
+    assert.equal(copiedSpatial.elements[1].text,'OPEN');
+    assert.equal(copiedSpatial.guides.color.image.filename,'colors.png');
+    assert.equal(copiedSpatial.guides.depth.enabled,!previewCopy);
+    assert.equal(copiedSpatial.guides.depth.invert,true);
+    assert.equal(copiedSpatial.alignment,'crop');
+    if (previewCopy) assert.equal(copiedSpatial.guides.color.layoutSignature,'saved-signature');
     assert.equal(chat.studioSettings.resolution_megapixels,1.5);
     assert.equal(chat.studioSettings.secondary_instructions,'Keep the horizon');
     assert.equal(chat.studioSettings.style_modifier,'warm palette');
@@ -129,10 +165,24 @@ try {
     assert.equal(await page.evaluate(id=>JSON.stringify(window.copyTest.state.chats.find(c=>c.id===id).messages),source.id),source.messages);
     assert.equal(await page.evaluate(()=>window.copiedQueues?.length || 0),0,'Copy never queues a render');
     const copiedId = chat.id;
-    await page.reload();await page.waitForFunction(()=>window.studioReady);
+    await page.reload();
+    await page.waitForFunction(()=>window.studioReady || window.bootError);
+    assert.equal(await page.evaluate(()=>window.bootError),undefined);
     chat = await current();
     await assertWorkflows();
+    await assertPromptMode();
     assert.equal(chat.id,copiedId);
+    assert.deepEqual(chat.spatialInputs[source.record.workflowProfileId],copiedSpatial,'Editable spatial settings survive reload');
+    if (index===0) {
+      const inputs = page.locator('#promptstudio-additional-inputs-details');
+      await inputs.evaluate(details=>{details.open=true;});
+      await inputs.getByRole('button',{name:'Layout and control maps',exact:true}).click();
+      const editor = page.getByRole('dialog',{name:'Layout and control maps',exact:true});
+      assert.equal(await editor.locator('.ps-spatial-box').count(),2,'Copied layout is available in the editor');
+      assert.ok((await editor.locator('.ps-spatial-segment-name').allTextContents()).includes('Saved person'));
+      await editor.getByRole('button',{name:'Cancel',exact:true}).click();
+      await editor.waitFor({state:'detached'});
+    }
     assert.deepEqual(chat.pendingGeneration.generationSnapshot,source.record.generationSnapshot);
     assert.match(await page.locator('#promptstudio-run-summary').textContent(),/Next generation uses saved inputs/);
     if (previewCopy) {

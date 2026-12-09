@@ -7,8 +7,9 @@ import {
 import { state } from "../core/state.js";
 import { createVideoAvailabilityReader } from "./video-availability.js";
 
-export function createVideoStudioBridge({ refreshVideoHandoffActions }) {
+export function createVideoStudioBridge({ refreshVideoHandoffActions, directVideoStudioTarget }) {
   const readAvailability = createVideoAvailabilityReader({ fetch: (path, options) => api.fetchApi(path, options) });
+  let retryMissingAt = 0;
   if (typeof refreshVideoHandoffActions !== "function") {
     throw new TypeError("Video Studio bridge requires a handoff-action refresher.");
   }
@@ -17,6 +18,7 @@ export function createVideoStudioBridge({ refreshVideoHandoffActions }) {
     if (state.videoStudioCapabilityRequest) return state.videoStudioCapabilityRequest;
     state.videoStudioCapabilityRequest = readAvailability()
       .then(result => {
+        retryMissingAt = result.state === "missing" ? Date.now() + 60000 : 0;
         state.videoStudioAvailability = result.state;
         if (state.videoStudioInstalled !== true) state.videoStudioInstalled = result.installed;
         const data = result.capabilities;
@@ -44,20 +46,13 @@ export function createVideoStudioBridge({ refreshVideoHandoffActions }) {
   function setupVideoStudioBridge() {
     refreshVideoStudioServerPresence();
     if (state.videoStudioPresenceTimer) window.clearInterval(state.videoStudioPresenceTimer);
-    if (typeof BroadcastChannel !== "function") {
-      refreshVideoHandoffActions();
-      state.videoStudioPresenceTimer = window.setInterval(() => {
-        refreshVideoStudioServerPresence();
-        refreshVideoHandoffActions();
-      }, 3000);
-      return;
-    }
     state.videoStudioChannel?.close();
-    const channel = new BroadcastChannel(VIDEO_STUDIO_CHANNEL);
+    const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel(VIDEO_STUDIO_CHANNEL) : null;
     state.videoStudioChannel = channel;
-    channel.addEventListener("message", (event) => {
+    channel?.addEventListener("message", (event) => {
       const data = event.data;
       if (data?.type === "studio-presence" && data.instanceId) {
+        retryMissingAt = 0;
         state.videoStudioInstalled = true;
         state.videoStudioPresence.set(data.instanceId, { ...data, seenAt: Date.now() });
         refreshVideoHandoffActions();
@@ -73,12 +68,19 @@ export function createVideoStudioBridge({ refreshVideoHandoffActions }) {
     });
     const probe = () => {
       const now = Date.now();
+      if (now < retryMissingAt) return;
       for (const [instanceId, presence] of state.videoStudioPresence) {
         if (now - presence.seenAt >= VIDEO_STUDIO_PRESENCE_TIMEOUT_MS) state.videoStudioPresence.delete(instanceId);
       }
-      channel.postMessage({ type: "studio-probe" });
+      const panel = state.panel;
+      if (!panel || panel.hidden || panel.ownerDocument.hidden || !panel.querySelector(".promptstudio-video-handoff")) return;
+      // A project in this host always wins over a broadcast or LAN destination.
+      if (directVideoStudioTarget()) {
+        if (!channel) refreshVideoHandoffActions();
+        return;
+      }
+      channel?.postMessage({ type: "studio-probe" });
       refreshVideoStudioServerPresence();
-      refreshVideoHandoffActions();
     };
     probe();
     state.videoStudioPresenceTimer = window.setInterval(probe, 3000);

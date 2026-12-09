@@ -53,6 +53,25 @@ class TransactionalStoreTests(unittest.TestCase):
                 self.assertEqual(restored, records(expected))
                 self.assertEqual(manifest["revision"], 2 if expected == "new" else 1)
 
+    def test_immutable_detail_can_be_read_while_maintenance_holds_the_writer_lock(self):
+        started = threading.Event()
+        release = threading.Event()
+        def maintenance():
+            with store.store_lock(self.directory):
+                started.set()
+                release.wait(5)
+        thread = threading.Thread(target=maintenance)
+        thread.start()
+        try:
+            self.assertTrue(started.wait(5))
+            manifest, chats = store.read_selected_snapshot(self.directory, self.first, "chatFiles", "chat", ["b"])
+            self.assertTrue(thread.is_alive(), "The reader waited for the writer")
+            self.assertEqual(chats, [records("old")[1]])
+            self.assertEqual(manifest, self.first)
+        finally:
+            release.set()
+            thread.join()
+
     def test_real_backup_replace_failure_never_publishes_new_records(self):
         replace = store.os.replace
         def fail_backup(source, destination):

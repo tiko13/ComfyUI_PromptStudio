@@ -13,7 +13,7 @@ const seed = (page, product, draft) => page.evaluate(async ({ moduleUrl, product
 }, { moduleUrl, product, draft });
 try {
   const page = await fixture.newPage();
-  await page.locator('#promptstudio-main-prompt').fill('Original scene'); await save(page);
+  await page.locator('#promptstudio-main-prompt').fill('Original scene'); await page.locator('#promptstudio-save-changes').click(); await save(page);
   const baseline = structuredClone(fixture.chats.chats[0]);
   const draft = structuredClone(baseline); draft.mainPrompt = 'Recovered main'; draft.finalPrompt = 'Dismiss this final';
   draft.messages.push({ id: 'missing-message', role: 'user', text: 'Recovered conversation', createdAt: 1, updatedAt: 1 });
@@ -54,8 +54,8 @@ try {
   assert.equal(fixture.chats.chats.find(chat => chat.id === 'other').mainPrompt, 'Unrelated session');
   await page.keyboard.press('Escape'); await dialog.waitFor({ state: 'detached' });
   assert.equal(await notice.getByRole('button', { name: 'View draft', exact: true }).evaluate(node => node === node.ownerDocument.activeElement), true);
-  // Normal autosaves cannot overwrite the unresolved recovery archive.
-  await page.locator('#promptstudio-main-prompt').fill('New live edit'); await save(page); await reload(page);
+  // Explicit saves cannot overwrite the unresolved recovery archive.
+  await page.locator('#promptstudio-main-prompt').fill('New live edit'); await page.locator('#promptstudio-save-changes').click(); await save(page); await reload(page);
   await notice.getByRole('button', { name: 'View draft', exact: true }).click();
   await row('Unsent message$').waitFor();
   assert.equal(await row('Main prompt$').count(), 0);

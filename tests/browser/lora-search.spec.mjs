@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { startFixture } from './fixture.mjs';
 
-const fixture = await startFixture();
+const fixture = await startFixture({contextOptions:{hasTouch:true}});
 try {
   await fixture.context.route('**/js/prompt_studio.js', async route => {
     const response = await route.fetch();
@@ -14,10 +14,10 @@ try {
       { name: 'Style\\portrait.safetensors', label: 'Portrait' },
       { name: 'Style/cinema.safetensors', label: 'Cinema' },
       { name: 'Other/detail.safetensors', label: 'Detail' },
-    ]) => {
+    ], type = 'Style') => {
       window.loraSearchCatalog = catalog;
       document.querySelector('#lora-search-test')?.remove();
-      const group = buildLoraNodeControls({ id: 'search-test' }, { id: '42', loraType: 'Style' }, catalog);
+      const group = buildLoraNodeControls({ id: 'search-test' }, { id: '42', loraType: type }, catalog);
       group.id = 'lora-search-test';
       const details = document.querySelector('#promptstudio-lora-details');
       details.hidden = false;
@@ -143,6 +143,55 @@ try {
     `Adopted dropdown must use the visible page viewport: ${JSON.stringify({anchor, popup})}`);
   await adopted.getByRole('option').click();
   assert.equal(await adopted.getByRole('combobox').getAttribute('aria-expanded'), 'false');
+  await page.setViewportSize({width: 1440, height: 900});
+  await page.evaluate(() => {
+    document.querySelector('#promptstudio-lora-details').removeAttribute('style');
+    window.nestedCatalog = [
+      {name:'Style\\People/Portraits\\face.safetensors', label:'People/Portraits/face.safetensors'},
+      {name:'Style/Places/face.safetensors', label:'Places/face.safetensors'},
+      {name:'Style/plain.safetensors', label:'plain.safetensors'},
+    ];
+    window.renderLoraSearch(window.nestedCatalog);
+  });
+  await picker.click();
+  const treeItem = name => group.getByRole('treeitem', {name, exact:true});
+  assert.deepEqual(await group.getByRole('treeitem').allTextContents(), ['People','Places','plain.safetensors']);
+  await treeItem('People').hover();
+  const people = await group.getByRole('group', {name:'People', exact:true}).boundingBox();
+  const tree = await group.getByRole('tree').boundingBox();
+  assert.ok(people.x + people.width <= tree.x + 1 || people.x >= tree.x + tree.width - 1);
+  await treeItem('Portraits').hover();
+  assert.equal(await treeItem('face.safetensors').getAttribute('title'), 'Style\\People/Portraits\\face.safetensors');
+  await treeItem('Places').hover();
+  await group.getByRole('group', {name:'Places', exact:true}).waitFor();
+  assert.equal(await group.getByRole('group', {name:'Portraits', exact:true}).count(), 0);
+  assert.equal(await treeItem('face.safetensors').getAttribute('title'), 'Style/Places/face.safetensors');
+  await picker.fill('FACE');
+  assert.deepEqual(await group.getByRole('option').allTextContents(), ['People/Portraits/face.safetensors','Places/face.safetensors']);
+  await picker.fill('');
+  await picker.press('ArrowRight');
+  await picker.press('ArrowRight');
+  await picker.press('ArrowLeft');
+  assert.equal(await treeItem('Portraits').getAttribute('aria-expanded'), 'false');
+  await picker.press('Enter');
+  await picker.press('Enter');
+  await page.evaluate(() => window.renderLoraSearch(window.nestedCatalog, '*'));
+  assert.equal(await group.locator('.promptstudio-lora-name').last().getAttribute('title'), 'Style\\People/Portraits\\face.safetensors');
+  // Wildcard starts at the library root. On a narrow viewport a covering
+  // submenu has a way back for users without hover or arrow keys.
+  await page.setViewportSize({width:390,height:844});
+  await page.waitForFunction(() => document.querySelector('#promptstudio-prompt-studio')
+    .style.getPropertyValue('--studio-viewport-height') === `${window.visualViewport?.height || innerHeight}px`);
+  if (await controls.getAttribute('aria-expanded') !== 'true') await controls.click();
+  await picker.click();
+  await treeItem('Style').tap();
+  await group.getByRole('button', {name:'Back from Style'}).tap();
+  assert.equal(await treeItem('Style').getAttribute('aria-expanded'), 'false');
+  await treeItem('Style').tap();
+  await treeItem('Places').tap();
+  await treeItem('face.safetensors').tap();
+  await page.evaluate(() => window.renderLoraSearch(window.nestedCatalog, '*'));
+  assert.equal(await group.locator('.promptstudio-lora-name').last().getAttribute('title'), 'Style/Places/face.safetensors');
   assert.deepEqual(fixture.errors, []);
   console.log('LoRA search: filtering, keyboard/mouse, add/remove, strengths, empty states and narrow layout passed.');
 } finally {

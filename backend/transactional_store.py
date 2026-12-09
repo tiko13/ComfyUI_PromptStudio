@@ -186,6 +186,10 @@ def _backup_candidates(directory):
 @_serialized_read
 def read_records(directory, manifest, entries_key, prefix, record_ids=None):
     """Read selected records from an immutable manifest; None reads all records."""
+    return _read_records(directory, manifest, entries_key, prefix, record_ids)
+
+
+def _read_records(directory, manifest, entries_key, prefix, record_ids):
     records = []
     seen = set()
     selected = None if record_ids is None else set(record_ids)
@@ -271,22 +275,29 @@ def read_manifest(directory, entries_key, prefix):
     return read_snapshot(directory, entries_key, prefix)[0]
 
 
-@_serialized_read
 def read_selected_snapshot(directory, manifest, entries_key, prefix, record_ids):
     """Stay proportional when healthy; preserve complete-snapshot recovery."""
+    selected = set(record_ids)
     if not manifest.get("_recovery"):
         try:
             current = _parse_manifest(Path(directory) / "index.json", entries_key)
-            if current != manifest:
-                manifest = current
-        except (OSError, ValueError, TypeError):
+            manifest = manifest if current == manifest else current
+            # Each selected file is immutable and checksum-verified. A reader
+            # can use one published manifest while a writer maintains backups.
+            if all(entry.get("sha256") for entry in manifest[entries_key] if entry["id"] in selected):
+                return manifest, _read_records(directory, manifest, entries_key, prefix, selected)
+        except (OSError, ValueError, TypeError, KeyError):
             pass
-    try:
-        return manifest, read_records(directory, manifest, entries_key, prefix, record_ids)
-    except (OSError, ValueError, TypeError, KeyError):
-        recovered, records = read_snapshot(directory, entries_key, prefix, manifest)
-        selected = set(record_ids)
-        return recovered, [record for record in records if record["id"] in selected]
+    # Legacy mutable files, damaged snapshots and a revision retired mid-read
+    # take the locked path, which selects one complete recoverable snapshot.
+    with store_lock(directory):
+        if not manifest.get("_recovery"):
+            manifest = read_manifest(directory, entries_key, prefix) or manifest
+        try:
+            return manifest, read_records(directory, manifest, entries_key, prefix, selected)
+        except (OSError, ValueError, TypeError, KeyError):
+            recovered, records = read_snapshot(directory, entries_key, prefix, manifest)
+            return recovered, [record for record in records if record["id"] in selected]
 
 
 def commit_records(directory, metadata, records, entries_key, prefix, *,

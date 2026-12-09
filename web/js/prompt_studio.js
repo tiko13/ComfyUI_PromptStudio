@@ -1,6 +1,6 @@
 import { syncLanReconnect } from "./prompt-studio/ui/lan-reconnect.js";
 import { renderTextHighlights } from "./prompt-studio/ui/text-highlights.js";
-import { applySpatialInputs, normalizeSpatialSnapshot, layoutBinding, spatialDefaults, spatialValue, spatialDimensions } from "./prompt-studio/generation/spatial-inputs.js";
+import { prepareSpatialInputs, normalizeSpatialSnapshot, layoutBinding, spatialDefaults, spatialValue, spatialDimensions, spatialInputsFromSnapshot } from "./prompt-studio/generation/spatial-inputs.js";
 import { validateMossRecipe } from "./prompt-studio/generation/moss-recipe.js";
 import { createChoiceController, hasChoices, recordChoiceStage, choiceStageOutputs, choiceMediaKey } from "./prompt-studio/generation/intermediate-choice.js";
 import { watchIntermediatePreview } from "./prompt-studio/ui/intermediate-preview.js";
@@ -24,7 +24,7 @@ import { openLlamacppProfileManager } from "./prompt-studio/ui/llamacpp-profile-
 let editReferenceController = null;
 let upscaleReferenceController = null;
 import { normalizeReferenceGrounding, requestReferenceGrounding, referenceContextMatches, normalizeReferenceClarification } from "./prompt-studio/generation/reference-grounding.js";
-import { discoverWorkflowFiles } from "./prompt-studio/generation/workflow-adapter.js";
+import { discoverWorkflowFiles, restoreSubgraphWidgetValues } from "./prompt-studio/generation/workflow-adapter.js";
 import { createSetupWizard } from "./prompt-studio/settings/setup-wizard.js";
 import {normalizeIntentProvenance, promptIntentVersion, recordManualMain, recordManualFinal, createIntentSession, effectiveSecondaryInstructions} from "./prompt-studio/chat/intent-provenance.js";
 import {openPromptConstraints} from "./prompt-studio/ui/prompt-constraints.js";
@@ -34,12 +34,13 @@ import { reconcileKeyedHistory, historySignature, patchHistoryCard } from "./pro
 import { backgroundTask, coalesceFrame, createSubmissionOrder } from "./prompt-studio/core/scheduling.js";
 import { refreshSelectedWorkflow, workflowLibrarySignature } from "./prompt-studio/generation/selected-workflow.js";
 import { backgroundData } from "./prompt-studio/core/background-data.js";
-import { readJsonSetting, writeJsonSetting } from "./prompt-studio/settings/buffered-storage.js";
-import { tagSubmission, findSubmittedPrompt, interruptedSubmissionMessage, readPromptHistory } from "./prompt-studio/generation/recovery.js";
+import { commitJsonFields, readJsonSetting, stageJsonSetting, writeJsonSetting } from "./prompt-studio/settings/buffered-storage.js";
+import { tagSubmission, findSubmittedPrompt, findSavedImageOutputs, interruptedSubmissionMessage, readPromptHistory } from "./prompt-studio/generation/recovery.js";
+import { sidebarRecords } from "./prompt-studio/chat/sidebar-records.js";
 import { createResultComparison, imageComparisonRecord, plotComparisonRecord } from "./prompt-studio/ui/result-comparison.js";
 import { captureRuntimeProvenance, reviewReplay } from "./prompt-studio/ui/replay-review.js";
 import {createPollingScope} from "./prompt-studio/ui/polling.js";
-import {readSharedHealth} from "./prompt-studio/ui/shared-health.js";
+import {monitorProviderHealth, readSharedHealth, setStatusProperty} from "./prompt-studio/ui/shared-health.js";
 import {downloadJobDiagnostics,fetchJobActivity,jobActivityText,jobRetryText,recoveredJobError} from "./prompt-studio/ui/job-diagnostics.js";
 import { createFeatureController, movePanelPreservingFocus } from "./prompt-studio/ui/feature-controller.js";
 import { createImageFocusController } from "./prompt-studio/ui/focus-controller.js";
@@ -48,6 +49,7 @@ import { createCompactComposer } from "./prompt-studio/ui/compact-composer.js";
 import { openImageCardSheet } from "./prompt-studio/ui/image-card-sheet.js";
 import { createTouchImageViewer } from "./prompt-studio/ui/touch-media.js";
 import { createImageGenerationProgressController } from "./prompt-studio/ui/generation-progress-controller.js";
+import { planSamplerStep, recordSamplerEvent, samplerStepTotal, updateSamplerBar } from "./prompt-studio/generation/sampler-progress.js";
 import { api } from "/scripts/api.js";
 
 import { workflowHelpFacts, helpControlLabels } from "./prompt-studio/generation/help-context.js";
@@ -100,6 +102,7 @@ import {
   PROMPT_AGENT_MIN_CONFIDENCE,
   PROMPT_AGENT_TARGET_SCORE,
   PROMPTSTUDIO_COMFY_UPDATE_ENDPOINT,
+  CHAT_MESSAGE_PAGE_SIZE,
   RENDER_CONTROL_IDS,
   RENDER_CONTROL_SETTINGS,
   RESOLUTION_ASPECT_RATIOS,
@@ -134,7 +137,7 @@ import {
 } from "./prompt-studio/generation/workflow-profile.js";
 import { createWorkflowTemplateBuilder } from "./prompt-studio/generation/workflow-template.js";
 import { workflowDefaults, setWorkflowDefault, newChatWorkflowSelections, markDefaultWorkflowOptions } from "./prompt-studio/settings/workflow-defaults.js";
-import { applyImageOutputSettings, syncImageOutputWorkflow } from "./prompt-studio/settings/image-output.js";
+import { applyImageOutputSettings, commitImageOutputSettings, syncImageOutputWorkflow } from "./prompt-studio/settings/image-output.js";
 import { mountImageOutputSettings, updateImageOutputWorkflowNotice } from "./prompt-studio/ui/image-output-settings.js";
 import { mountModelProfileSettings } from "./prompt-studio/ui/model-profile-settings.js";
 import {
@@ -165,6 +168,7 @@ import { createChatModel } from "./prompt-studio/chat/model.js";
 import { createChatStoreController } from "./prompt-studio/chat/store-controller.js";
 import { openHistoryStorage } from "./prompt-studio/ui/history-storage.js";
 import {
+  consultAnswerText,
   consultMessagesAfterClear,
   normalizeConsultAgent,
   normalizeConsultExperiment,
@@ -176,6 +180,7 @@ import {
   normalizePromptAgentEvaluation,
   normalizePromptAgentIteration,
   normalizePromptAgentRubric,
+  promptAgentHistory,
   retainedConsultMessages,
 } from "./prompt-studio/consult/model.js";
 import { createVideoStudioBridge } from "./prompt-studio/integrations/video-studio-bridge.js";
@@ -223,7 +228,7 @@ function imageSetupWizard() {
   return setupWizard;
 }
 
-const { setupVideoStudioBridge } = createVideoStudioBridge({ refreshVideoHandoffActions });
+const { setupVideoStudioBridge } = createVideoStudioBridge({ refreshVideoHandoffActions, directVideoStudioTarget });
 const {
   controlsFingerprintFromSettings,
   deduplicateEmptyChats,
@@ -250,10 +255,14 @@ const {
 });
 const {
   loadChats,
+  loadChatDetail,
+  loadEarlierMessages,
   flushChatStore,
   checkpointChatDraft,
   loadOlderChats,
   saveChats,
+  stageChatFields,
+  submitChatFields,
   setupChatSync,
 } = createChatStoreController({
   activeChat,
@@ -265,6 +274,7 @@ const {
   refreshSecondaryInstructionsControl,
   refreshStudioStatus,
   refreshWorkflowControls,
+  captureEditorSettings: () => syncActiveChatSettings({ editing: true }),
   renderChatHistory,
   renderChatList,
   renderConsultHistory,
@@ -331,7 +341,10 @@ function selectedLlamacppGenerationSettings() {
   const configProfile = state.panel?.querySelector("#promptstudio-llamacpp-config-profile")?.value
     || getSettings().llamacpp_config_profile;
   const profile = state.llamacppConfigLlmProfiles.get(String(configProfile || ""));
-  if (!profile) return getSettings().llamacpp_generation_settings || null;
+  if (!profile) {
+    const saved = getSettings();
+    return configProfile === saved.llamacpp_config_profile ? saved.llamacpp_generation_settings || null : null;
+  }
   const { id, name, ...settings } = profile;
   const selectedMode = selectedLlmProvider() === "llamacpp"
     ? selectedLlmThinkingMode()
@@ -347,8 +360,7 @@ function selectedLlamacppGenerationSettings() {
 function selectedLlmThinkingMode() {
   const profile = selectedLlmProfile();
   const mainValue = state.panel?.querySelector("#promptstudio-thinking")?.value;
-  const consultValue = state.panel?.querySelector("#promptstudio-consult-thinking")?.value;
-  const requested = mainValue || consultValue || getSettings().thinking_mode || profile.thinking_mode;
+  const requested = mainValue || getSettings().thinking_mode || profile.thinking_mode;
   return llmProfileModeOptions(profile).find((mode) => mode.toLowerCase() === String(requested).toLowerCase())
     || profile.thinking_mode
     || llmProfileModeOptions(profile)[0];
@@ -370,14 +382,21 @@ function renderLlmThinkingModeOptions(requestedMode = null) {
     || profile.thinking_mode
     || llmProfileModeOptions(profile)[0];
   select.value = selected;
-  const consult = state.panel.querySelector("#promptstudio-consult-thinking");
-  if (consult) {
-    const option = document.createElement("option");
-    option.value = selected;
-    option.textContent = selected === "Disabled" ? "Off" : selected;
-    consult.replaceChildren(option);
-    consult.value = selected;
-  }
+  syncConsultThinkingControl();
+}
+
+function syncConsultThinkingControl() {
+  const consult = state.panel?.querySelector("#promptstudio-consult-thinking");
+  if (!consult) return;
+  const main = state.panel.querySelector("#promptstudio-thinking");
+  const override = consult.value;
+  const inherited = new Option(`Use main setting (${main.selectedOptions[0]?.textContent || selectedLlmThinkingMode()})`, "");
+  consult.replaceChildren(inherited, ...Array.from(main.options, option => option.cloneNode(true)));
+  consult.value = [...main.options].some(option => option.value === override) ? override : "";
+  const sampler = collectConsultGenerationSettings();
+  state.panel.querySelector("#promptstudio-consult-profile-summary").textContent =
+    `Temperature ${sampler.temperature} · Top p ${sampler.top_p}`;
+  state.panel.querySelector("#promptstudio-consult-profile-name").textContent = selectedLlmProfile().name;
 }
 
 function llmProfileGenerationSettings(thinkingModeOverride = null, profileOverride = null) {
@@ -428,7 +447,6 @@ function renderLlmProfileOptions(selectedId = null) {
 
 function syncLlmProfileControls() {
   if (!state.panel) return;
-  const profile = selectedLlmProfile();
   const sampler = llmProfileGenerationSettings();
   const setValue = (id, value) => {
     const control = state.panel.querySelector(`#${id}`);
@@ -436,20 +454,7 @@ function syncLlmProfileControls() {
   };
   setValue("promptstudio-thinking", sampler.thinking_mode);
   setValue("promptstudio-temperature", sampler.temperature);
-  setValue("promptstudio-consult-thinking", sampler.thinking_mode);
-  setValue("promptstudio-consult-max-tokens", profile.max_response_tokens);
-  setValue("promptstudio-consult-temperature", sampler.temperature);
-  setValue("promptstudio-consult-top-p", sampler.top_p);
-  setValue("promptstudio-consult-top-k", sampler.top_k);
-  setValue("promptstudio-consult-min-p", sampler.min_p);
-  setValue("promptstudio-consult-presence-penalty", sampler.presence_penalty);
-  setValue("promptstudio-consult-rep-pen", sampler.rep_pen);
-  setValue("promptstudio-consult-rep-pen-range", sampler.rep_pen_range);
-  setValue("promptstudio-consult-seed", profile.sampler_seed);
-  const summary = state.panel.querySelector("#promptstudio-consult-profile-summary");
-  if (summary) summary.textContent = `${profile.name} · ${thinkingModeEnablesReasoning(sampler.thinking_mode) ? "thinking" : "non-thinking"} · temperature ${sampler.temperature} · top p ${sampler.top_p}`;
-  const name = state.panel.querySelector("#promptstudio-consult-profile-name");
-  if (name) name.textContent = profile.name;
+  syncConsultThinkingControl();
 }
 
 function setLlmProfileEditorThinkingModes(modes) {
@@ -602,12 +607,12 @@ function applyRememberedLlmConnection(settings) {
   };
 }
 
-function saveSettings() {
+function stageSettings({ editing = true } = {}) {
   if (!state.panel) return;
   const value = (id) => state.panel.querySelector(`#${id}`)?.value;
   const checked = (id) => Boolean(state.panel.querySelector(`#${id}`)?.checked);
   try {
-    writeJsonSetting(
+    stageJsonSetting(
       STORAGE_KEY,
       {
       llm_backend_settings: {
@@ -653,12 +658,33 @@ function saveSettings() {
       resolution_megapixels: Number(value("promptstudio-resolution-megapixels") || 1),
       resolution_multiple: Number(value("promptstudio-resolution-multiple") || 32),
       },
-      error => setStatus(error.message || "Prompt Studio settings could not be saved.", "warning"),
     );
   } catch (error) {
     setStatus(error.message || "Prompt Studio settings could not be saved.", "warning");
   }
+  if (editing) syncActiveChatSettings({ editing: true });
+}
+
+// Called at a user submission. Keep live settings available while editing, but
+// only copy them to durable preferences and the chat at an explicit boundary.
+function saveSettings() {
+  if (!state.panel) return;
+  submitChatFields(activeChat());
+  stageSettings({ editing: false });
+  if (state.llamacppAutostartEdited) void saveLlamacppAutostartPreference();
+  try { commitImageOutputSettings(); } catch (error) { setStatus(error.message, "warning"); }
+  writeJsonSetting(STORAGE_KEY, readJsonSetting(STORAGE_KEY), error => setStatus(error.message, "warning"));
+  saveLoraSelections();
+  saveModelSelections();
+  saveMainSamplerForLegacyClients();
+  const deck = state.panel.querySelector(".promptstudio-control-deck");
+  if (deck) saveSidebarGroupOrder(deck);
   syncActiveChatSettings();
+  const chat = activeChat();
+  if (chat) {
+    Object.assign(chat, captureWorkflowSelections(chat));
+    chat.editPromptMode = selectedEditPromptMode();
+  }
 }
 
 function applyImageScale(value) {
@@ -728,7 +754,7 @@ function mutationEditorIsOpen() {
 
 async function refreshRuntimeConfigAfterMutation() {
   if (!state.config) return;
-  await loadConfig();
+  await loadConfig({refreshModels: false});
   const validStyles = new Set((state.config?.styles || []).map(String));
   const validFramings = new Set((state.config?.framings || []).map(String));
   let changed = false;
@@ -747,7 +773,7 @@ async function refreshRuntimeConfigAfterMutation() {
     setOptions("promptstudio-style", state.config.styles, settings.style_preset);
     setOptions("promptstudio-framing", state.config.framings, settings.framing_preset);
     applyStudioSettings(activeChat());
-    saveSettings();
+    stageSettings();
     saveChats();
     setStatus("A removed or disabled active preset was reset to None.", "warning");
   }
@@ -756,6 +782,7 @@ async function refreshRuntimeConfigAfterMutation() {
 function applyMutationConfig(data, { external = false } = {}) {
   const previousRevision = state.mutationConfig?.revision || "";
   state.mutationConfig = data;
+  if (state.config) state.config.mutation_revision = data.revision;
   state.mutationConfigPending = null;
   setMutationManagerBanner();
   renderMutationConfigLaunchers();
@@ -1027,7 +1054,7 @@ async function saveMutationCategory(category, items, successMessage) {
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || `Configuration could not be saved (${response.status}).`);
     applyMutationConfig(data);
-    refreshRuntimeConfigAfterMutation().catch((error) => {
+    await refreshRuntimeConfigAfterMutation().catch((error) => {
       setMutationManagerBanner(error.message || "Prompt controls could not be refreshed.", "warning");
     });
     setStatus(successMessage, "ready");
@@ -1118,6 +1145,7 @@ function toggleStudioSettings(force) {
   if (show) {
     mountModelProfileSettings(popover.querySelector("[data-model-profile-settings]"), (catalog) => {
       const selected = state.panel.querySelector("#promptstudio-profile")?.value;
+      state.config.model_profiles_revision = catalog.revision;
       state.config.profiles = catalog.profiles.map(entry => entry.profile.name);
       state.config.output_length_profiles = catalog.output_length_profiles;
       setBackendOptions("promptstudio-profile", state.config.profiles, selected, "No model profiles");
@@ -1164,69 +1192,14 @@ function closeBackendSettings({ restoreFocus = true } = {}) {
   const dialog = state.panel?.querySelector("#promptstudio-backend-settings-dialog");
   if (!dialog || dialog.hidden) return;
   setModalOpen(dialog, false);
-  saveSettings();
+  stageSettings();
   if (restoreFocus) state.panel?.querySelector("#promptstudio-open-backend-settings")?.focus({ preventScroll: true });
 }
 
-function getConsultSettings() {
-  const defaults = {
-    thinking_mode: "Disabled",
-    max_response_tokens: 800,
-    temperature: 0.7,
-    top_p: 0.9,
-    top_k: 100,
-    min_p: 0,
-    presence_penalty: 0,
-    rep_pen: 1.05,
-    rep_pen_range: 360,
-    sampler_seed: -1,
-  };
-  let stored = {};
-  try {
-    stored = readJsonSetting(CONSULT_STORAGE_KEY);
-  } catch (_) {
-    return defaults;
-  }
-  const source = stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
-  const number = (key, min, max) => {
-    const value = Number(source[key]);
-    return Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : defaults[key];
-  };
-  return {
-    thinking_mode: LLM_THINKING_MODE_OPTIONS.includes(source.thinking_mode)
-      ? source.thinking_mode
-      : defaults.thinking_mode,
-    max_response_tokens: Math.round(number("max_response_tokens", 1, 8192)),
-    temperature: number("temperature", 0, 5),
-    top_p: number("top_p", 0, 1),
-    top_k: Math.round(number("top_k", 0, 200)),
-    min_p: number("min_p", 0, 1),
-    presence_penalty: number("presence_penalty", -2, 2),
-    rep_pen: number("rep_pen", 0.5, 3),
-    rep_pen_range: Math.round(number("rep_pen_range", 0, 4096)),
-    sampler_seed: Math.round(number("sampler_seed", -1, 999999)),
-  };
-}
-
-function saveConsultSettings() {
-  if (!state.panel) return;
-  const value = (id) => state.panel.querySelector(`#${id}`)?.value;
-  try {
-    writeJsonSetting(CONSULT_STORAGE_KEY, {
-      thinking_mode: value("promptstudio-consult-thinking"),
-      max_response_tokens: Number(value("promptstudio-consult-max-tokens") || 800),
-      temperature: Number(value("promptstudio-consult-temperature") || 0.7),
-      top_p: Number(value("promptstudio-consult-top-p") || 0.9),
-      top_k: Number(value("promptstudio-consult-top-k") || 100),
-      min_p: Number(value("promptstudio-consult-min-p") || 0),
-      presence_penalty: Number(value("promptstudio-consult-presence-penalty") || 0),
-      rep_pen: Number(value("promptstudio-consult-rep-pen") || 1.05),
-      rep_pen_range: Number(value("promptstudio-consult-rep-pen-range") || 360),
-      sampler_seed: Number(value("promptstudio-consult-seed") || -1),
-    }, error => setConsultStatus(error.message || "Chat generation settings could not be saved.", "warning"));
-  } catch (error) {
-    setConsultStatus(error.message || "Chat generation settings could not be saved.", "warning");
-  }
+function saveMainSamplerForLegacyClients() {
+  // Older Video clients use this key as a fallback for shared sampler settings.
+  writeJsonSetting(CONSULT_STORAGE_KEY, llmProfileGenerationSettings(),
+    error => setStatus(error.message || "Shared sampler settings could not be saved.", "warning"));
 }
 
 function toggleConsult(force) {
@@ -1235,8 +1208,13 @@ function toggleConsult(force) {
   const show = force ?? overlay.hidden;
   const history = overlay.querySelector("#promptstudio-consult-history");
   if (!show && history) state.consultHistoryWasNearEnd = historyIsNearEnd(history);
+  if (!show) {
+    closeConsultSubpanels();
+    overlay.querySelector("#promptstudio-consult-thinking").value = "";
+  }
   overlay.hidden = !show;
   if (show) {
+    syncConsultThinkingControl();
     toggleStudioSettings(false);
     closePanelDrawers();
     renderConsultHistory({ forceEnd: state.consultHistoryWasNearEnd });
@@ -1259,15 +1237,23 @@ function toggleConsultSubpanel(name) {
   if (!attachments || !generation || !attachmentButton || !generationButton) return;
   const target = name === "generation" ? generation : attachments;
   const other = target === generation ? attachments : generation;
-  const show = target.hidden;
-  target.hidden = !show;
+  if (!target.hidden) return closeConsultSubpanels({restoreFocus: true});
+  const tools = state.panel.querySelector("#promptstudio-consult-tools");
+  target.hidden = false;
   other.hidden = true;
-  attachmentButton.setAttribute("aria-expanded", show && target === attachments ? "true" : "false");
-  generationButton.setAttribute("aria-expanded", show && target === generation ? "true" : "false");
-  if (show && target === attachments) renderConsultAttachments();
+  tools.hidden = false;
+  attachmentButton.setAttribute("aria-expanded", String(target === attachments));
+  generationButton.setAttribute("aria-expanded", String(target === generation));
+  tools.querySelector("#promptstudio-consult-tools-title").textContent = target === attachments ? "Attach context" : "Model settings";
+  if (target === attachments) renderConsultAttachments();
+  tools.querySelector("#promptstudio-consult-back").focus({preventScroll: true});
 }
 
-function closeConsultSubpanels() {
+function closeConsultSubpanels({restoreFocus = false} = {}) {
+  const tools = state.panel?.querySelector("#promptstudio-consult-tools");
+  if (!tools || tools.hidden) return false;
+  const trigger = state.panel.querySelector('.promptstudio-consult button[aria-controls^="promptstudio-consult-"][aria-expanded="true"]');
+  tools.hidden = true;
   const attachments = state.panel?.querySelector("#promptstudio-consult-attachments");
   const generation = state.panel?.querySelector("#promptstudio-consult-generation-settings");
   if (attachments) attachments.hidden = true;
@@ -1276,6 +1262,8 @@ function closeConsultSubpanels() {
     ?.setAttribute("aria-expanded", "false");
   state.panel?.querySelector("#promptstudio-consult-toggle-generation-settings")
     ?.setAttribute("aria-expanded", "false");
+  if (restoreFocus) trigger?.focus({preventScroll: true});
+  return true;
 }
 
 function loadLoraSelections() {
@@ -1289,7 +1277,7 @@ function loadLoraSelections() {
 
 function saveLoraSelections() {
   try {
-    writeJsonSetting(LORA_STORAGE_KEY, state.loraSelections, error => setStatus(error.message, "warning"));
+    writeJsonSetting(LORA_STORAGE_KEY, structuredClone(state.loraSelections), error => setStatus(error.message, "warning"));
   } catch (error) {
     setStatus(error.message || "LoRA selections could not be saved.", "warning");
   }
@@ -1306,7 +1294,7 @@ function loadModelSelections() {
 
 function saveModelSelections() {
   try {
-    writeJsonSetting(MODEL_STORAGE_KEY, state.modelSelections, error => setStatus(error.message, "warning"));
+    writeJsonSetting(MODEL_STORAGE_KEY, structuredClone(state.modelSelections), error => setStatus(error.message, "warning"));
   } catch (error) {
     setStatus(error.message || "Model selections could not be saved.", "warning");
   }
@@ -1316,7 +1304,9 @@ function saveSidebarGroupOrder(deck) {
   const order = [...deck.querySelectorAll(":scope > details[data-promptstudio-sidebar-group]")]
     .map((group) => group.dataset.promptstudioSidebarGroup);
   try {
-    writeJsonSetting(SIDEBAR_GROUP_ORDER_STORAGE_KEY, order, error => setStatus(error.message, "warning"));
+    if (JSON.stringify(order) !== JSON.stringify(readJsonSetting(SIDEBAR_GROUP_ORDER_STORAGE_KEY, []))) {
+      writeJsonSetting(SIDEBAR_GROUP_ORDER_STORAGE_KEY, order, error => setStatus(error.message, "warning"));
+    }
   } catch (error) {
     setStatus(error.message || "Sidebar group order could not be saved.", "warning");
   }
@@ -1383,7 +1373,6 @@ function installSidebarGroupReordering(panel) {
       if (!sibling) return;
       if (event.key === "ArrowUp") deck.insertBefore(group, sibling);
       else deck.insertBefore(group, sibling.nextSibling);
-      saveSidebarGroupOrder(deck);
       summary.focus();
     });
     handle.addEventListener("dragstart", (event) => {
@@ -1428,7 +1417,6 @@ function installSidebarGroupReordering(panel) {
     event.preventDefault();
     if (dropTarget) {
       deck.insertBefore(draggedGroup, dropBefore ? dropTarget : dropTarget.nextSibling);
-      saveSidebarGroupOrder(deck);
     }
     finishDrag();
   });
@@ -1516,7 +1504,8 @@ function typeAnywhereInput(ownerDocument) {
 
   const consult = state.panel.querySelector("#promptstudio-consult");
   if (consult && !consult.hidden) {
-    return consult.querySelector("#promptstudio-consult-input");
+    const input = consult.querySelector("#promptstudio-consult-input");
+    return ownerDocument.defaultView.getComputedStyle(input).visibility === "visible" ? input : null;
   }
 
   const settings = state.panel.querySelector("#promptstudio-studio-settings");
@@ -1535,7 +1524,7 @@ function installTypeAnywhereFocus(ownerDocument) {
   compactComposer.mount(ownerDocument);
   responsiveShell.mount(ownerDocument);
   imageFocusController ||= createImageFocusController({ state, closeSystemStatus, openPromptStudioDialog,
-    toggleConsult, toggleStudioSettings, trapDialogFocus, closeMutationManager, closePanelDrawers,
+    toggleConsult, closeConsultSubpanels, toggleStudioSettings, trapDialogFocus, closeMutationManager, closePanelDrawers,
     isEditableTarget, typeAnywhereInput, insertTypedCharacter });
   imageFocusController.mount(ownerDocument);
 }
@@ -1696,6 +1685,7 @@ function imageDimensionsFromView(reference) {
 function restoreChatState(chat) {
   const composer = state.panel?.querySelector("#promptstudio-revision");
   const changingComposerOwner = composer && composer.dataset.chatId !== chat.id;
+  const showingSavedFinal = !useLlmAmplification() && composer?.value === state.currentPrompt;
   state.mainPrompt = chat.mainPrompt;
   state.currentPrompt = chat.finalPrompt;
   state.versions = [...chat.versions];
@@ -1705,6 +1695,7 @@ function restoreChatState(chat) {
   applyStudioSettings(chat);
   if (composer) {
     if (changingComposerOwner) composer.value = useLlmAmplification() ? "" : chat.finalPrompt;
+    else if (showingSavedFinal && !useLlmAmplification()) composer.value = chat.finalPrompt;
     composer.dataset.chatId = chat.id;
   }
   renderStudioDiscussionContext();
@@ -1756,7 +1747,6 @@ function captureStudioSettings(chat = activeChat()) {
     auto_generate: checked("auto_generate", "promptstudio-auto-generate"),
     auto_advance_source: checked("auto_advance_source", "promptstudio-auto-advance-source"),
     use_latest_image_context: checked("use_latest_image_context", "promptstudio-use-latest-image-context"),
-    image_scale: value("image_scale", "promptstudio-image-scale"),
     resolution_aspect_ratio: value("resolution_aspect_ratio", "promptstudio-resolution-aspect-ratio"),
     resolution_megapixels: value("resolution_megapixels", "promptstudio-resolution-megapixels"),
     resolution_multiple: value("resolution_multiple", "promptstudio-resolution-multiple"),
@@ -1817,7 +1807,6 @@ function applyStudioSettings(chat) {
     ["promptstudio-temperature", settings.temperature],
     ["promptstudio-additional-instructions", settings.additional_instructions],
     ["promptstudio-secondary-instructions", settings.secondary_instructions],
-    ["promptstudio-image-scale", settings.image_scale],
     ["promptstudio-resolution-aspect-ratio", settings.resolution_aspect_ratio],
     ["promptstudio-resolution-megapixels", settings.resolution_megapixels],
     ["promptstudio-resolution-multiple", settings.resolution_multiple],
@@ -1856,7 +1845,6 @@ function applyStudioSettings(chat) {
   if (action) action.checked = true;
   const outputLength = state.panel.querySelector("#promptstudio-output-length");
   if (outputLength) outputLength.dataset.custom = String(settings.output_length_custom);
-  applyImageScale(settings.image_scale);
   syncOutputLengthControl({ storedSettings: settings });
   syncLlmProfileControls();
   syncLlmProviderControls();
@@ -1866,14 +1854,14 @@ function applyStudioSettings(chat) {
   state.panel.dataset.studioSettingsChatId = chat.id;
 }
 
-function syncActiveChatSettings({ persist = true } = {}) {
+function syncActiveChatSettings({ editing = false } = {}) {
   const chat = activeChat();
   if (!chat || !state.chatStoreLoaded) return false;
   const settings = captureStudioSettings(chat);
   if (JSON.stringify(settings) === JSON.stringify(chat.studioSettings)) return false;
+  if (editing) stageChatFields(chat, ["studioSettings"]);
   chat.studioSettings = settings;
   chat.updatedAt = Date.now();
-  if (persist) saveChats();
   return true;
 }
 
@@ -1895,12 +1883,9 @@ function syncActiveChat({ render = true } = {}) {
   chat.versions = [...state.versions];
   chat.versionIndex = state.versionIndex;
   chat.initialized = Boolean(chat.initialized);
-  // Controls can still be empty while workflows are loading or reconnecting.
   Object.assign(chat, captureWorkflowSelections(chat));
   chat.editPromptMode = selectedEditPromptMode();
-  syncActiveChatSettings({ persist: false });
   chat.updatedAt = Date.now();
-  saveChats();
   if (render) renderChatList();
 }
 
@@ -2089,13 +2074,22 @@ try {
 
 function controlsFingerprint() {
   if (!state.panel) return "";
-  return JSON.stringify(RENDER_CONTROL_IDS.map((id) => state.panel.querySelector(`#${id}`)?.value ?? ""));
+  const values = RENDER_CONTROL_IDS.map(id => state.panel.querySelector(`#${id}`)?.value ?? "");
+  values.push(JSON.stringify([state.config?.mutation_revision || "", state.config?.model_profiles_revision || "",
+    selectedLlmProvider(), selectedLlmProvider() === "ollama"
+      ? [state.panel.querySelector("#promptstudio-ollama-url")?.value, state.panel.querySelector("#promptstudio-ollama-model")?.value]
+      : selectedLlmProvider() === "llamacpp"
+        ? [state.panel.querySelector("#promptstudio-llamacpp-url")?.value, state.panel.querySelector("#promptstudio-llamacpp-model")?.value,
+          state.panel.querySelector("#promptstudio-llamacpp-config-profile")?.value]
+        : state.panel.querySelector("#promptstudio-kobold-url")?.value,
+    llmProfileGenerationSettings()]));
+  return JSON.stringify(values);
 }
 
 function controlsFingerprintValues(value) {
   try {
     const parsed = JSON.parse(String(value || ""));
-    return Array.isArray(parsed) && parsed.length === RENDER_CONTROL_IDS.length
+    return Array.isArray(parsed) && [RENDER_CONTROL_IDS.length, RENDER_CONTROL_IDS.length + 1].includes(parsed.length)
       ? parsed.map((item) => String(item ?? ""))
       : null;
   } catch (_) {
@@ -2107,9 +2101,11 @@ function changedRenderControlLabels(chat = activeChat()) {
   const baseline = controlsFingerprintValues(chat?.controlsFingerprint);
   const current = controlsFingerprintValues(controlsFingerprint());
   if (!baseline || !current) return chat?.initialized ? ["Generation controls"] : [];
-  return RENDER_CONTROL_SETTINGS
+  const changed = RENDER_CONTROL_SETTINGS
     .filter((_, index) => baseline[index] !== current[index])
     .map(([, , label]) => label);
+  if (baseline[RENDER_CONTROL_IDS.length] !== current[RENDER_CONTROL_IDS.length]) changed.push("Prompt settings");
+  return changed;
 }
 
 function useLlmAmplification() {
@@ -2154,7 +2150,7 @@ async function handleLlmProviderChange() {
   // Keep shared settings on the old provider until its cleanup has completed.
   select.value = previous;
   if (requested === previous || !confirmAdvancedLlmProvider(requested)) return;
-  saveSettings();
+  stageSettings();
   const connection = llmConnectionPayload();
   select.disabled = true;
   setStatus(`Releasing ${llmProviderDisplayName(previous)} before switching…`, "working");
@@ -2291,7 +2287,7 @@ function refreshStudioStatus() {
 }
 
 function markControlsChanged() {
-  saveSettings();
+  stageSettings();
   refreshStudioStatus();
 }
 
@@ -2307,6 +2303,7 @@ function chatTitle(timestamp) {
 }
 
 function chatActivityAt(chat) {
+  if (!chat.messages && Number.isFinite(chat.activity)) return chat.activity;
   const properMessageTime = (message) => {
     if (!["user", "assistant"].includes(message?.role)) return 0;
     const createdAt = Number(message.createdAt);
@@ -2328,33 +2325,39 @@ function renderChatList() {
   const list = state.panel?.querySelector("#promptstudio-chat-list");
   if (!list) return;
   const previousScrollTop = list.scrollTop;
-  list.replaceChildren();
-  const ordered = [...state.chats].sort(compareChatsNewestFirst);
+  const rows = new Map([...list.querySelectorAll(".promptstudio-chat-row")].map(row => [row.dataset.chatId, row]));
+  let cursor = list.firstElementChild;
+  const ordered = sidebarRecords(state.chatSummaries, state.chats)
+    .filter(chat => !state.chatDeletedIds.has(chat.id)).sort(compareChatsNewestFirst);
   for (const chat of ordered) {
     const agent = activeConsultAgent(chat);
-    const generationCount = chat.messages.filter((message) => (
+    const messageCount = chat.messages ? chat.messages.length + (chat.messageWindow?.remaining || 0)
+      - (chat.messageWindow?.trackedIds.length || 0) : chat.messageCount;
+    const generationCount = chat.messages?.filter((message) => (
       message.promptId && ["queued", "generating"].includes(message.generationState)
-    )).length;
-    const operationCount = chat.messages.filter((message) => (
+    )).length ?? chat.pendingCount;
+    const operationCount = chat.messages?.filter((message) => (
       message.operationId && !message.promptId
       && !["complete", "error", "cancelled"].includes(message.operationPhase)
-    )).length;
+    )).length || 0;
     const preparationCount = [...state.studioPreparations.values()]
       .filter((preparation) => preparation.chatId === chat.id).length;
     const consultationPending = Boolean(chat.consultPendingJob);
     const plot = chat.plotId ? state.plotRuns.get(chat.plotId) : null;
     const plotPending = Boolean(plot?.cells?.some((cell) => ["pending", "submitting", "queued", "generating"].includes(cell.status)));
-    const row = document.createElement("div");
+    const row = rows.get(chat.id) || document.createElement("div");
+    rows.delete(chat.id);
     row.className = "promptstudio-chat-row";
+    row.dataset.chatId = chat.id;
     row.dataset.active = chat.id === state.activeChatId ? "true" : "false";
-    const button = document.createElement("button");
+    const button = row.firstElementChild || document.createElement("button");
     button.type = "button";
     button.className = "promptstudio-chat-item";
     button.disabled = state.busy;
-    const title = document.createElement("span");
+    const title = button.firstElementChild || document.createElement("span");
     title.className = "promptstudio-chat-title";
     title.textContent = chatTitle(chat.createdAt);
-    const date = document.createElement("span");
+    const date = button.children[1] || document.createElement("span");
     date.className = "promptstudio-chat-date";
     date.textContent = isPlotChat(chat)
       ? (plot
@@ -2362,15 +2365,17 @@ function renderChatList() {
         : (chat.plotSummary
           ? `Plot · ${plotProgressSummaryText(chat.plotSummary)}`
           : (chat.plotId
-            ? (state.plotLoads.has(chat.plotId) ? "Plot · loading" : "Plot · details unavailable")
+            ? (state.plotLoads.has(chat.plotId) ? "Plot · loading" : chat.messages ? "Plot · details unavailable" : "Plot")
             : "New XY(Z) plot")))
-      : `${chat.messages.length} message${chat.messages.length === 1 ? "" : "s"}`
+      : `${messageCount} message${messageCount === 1 ? "" : "s"}`
       + (preparationCount ? ` · ${preparationCount} preparing` : "")
       + (generationCount ? ` · ${generationCount} in queue` : "")
       + (agent ? ` · Agent: ${promptAgentStatusLabel(agent)}` : "");
-    button.append(title, date);
-    button.addEventListener("click", () => activateChat(chat.id));
-    const remove = document.createElement("button");
+    if (!title.parentNode) {
+      button.append(title, date);
+      button.addEventListener("click", () => activateChat(row.dataset.chatId, button));
+    }
+    const remove = row.children[1] || document.createElement("button");
     remove.type = "button";
     remove.className = "promptstudio-chat-delete";
     remove.dataset.disableBusy = "";
@@ -2380,10 +2385,15 @@ function renderChatList() {
       ? "Wait for this chat's pending Studio or Prompt Agent work to finish before deleting it."
       : `Delete chat from ${chatTitle(chat.createdAt)}`;
     remove.setAttribute("aria-label", remove.title);
-    remove.addEventListener("click", () => deleteChat(chat.id));
-    row.append(button, remove);
-    list.appendChild(row);
+    if (!remove.parentNode) {
+      remove.addEventListener("click", () => deleteChat(row.dataset.chatId));
+      row.append(button, remove);
+    }
+    if (row !== cursor) list.insertBefore(row, cursor);
+    cursor = row.nextElementSibling;
   }
+  for (const obsolete of rows.values()) obsolete.remove();
+  list.querySelector(".promptstudio-chat-load-older")?.remove();
   if (state.chatPageLoading || state.chatHasMore) {
     const loadOlder = document.createElement("button");
     loadOlder.type = "button";
@@ -2573,11 +2583,11 @@ function updatePlotChat(mutator, { render = true } = {}) {
   const chat = activeChat();
   if (!isPlotChat(chat)) return;
   const profile = plotProfile(chat.plotDraft);
+  stageChatFields(chat, ["plotDraft"]);
   if (render || !chat.plotDraft) chat.plotDraft = normalizePlotDraft(chat.plotDraft, profile);
   mutator(chat.plotDraft, chat);
   if (render) chat.plotDraft = normalizePlotDraft(chat.plotDraft, plotProfile(chat.plotDraft));
   chat.updatedAt = Date.now();
-  saveChats();
   if (render) {
     renderChatList();
     syncPlotInspectorControls();
@@ -2627,6 +2637,7 @@ async function copyPlotToNewChat(plot) {
   const snapshot = (plot.base?.promptNodeId && normalizeGenerationSnapshot(plot.base?.workflowSnapshot))
     || normalizeGenerationSnapshot(sourceDraft?.sourceSnapshot);
   const settings = structuredClone(plot.controlSettings || sourceChat?.studioSettings || {});
+  settings.use_llm_amplification = plot.llmEnabled === true;
   const draft = normalizePlotDraft({
     ...structuredClone(sourceDraft || {}),
     title: plot.title,
@@ -2648,7 +2659,6 @@ async function copyPlotToNewChat(plot) {
     studioSettings: storedGenerationSettings({
       workflowProfileId: profile.id,
       generationSnapshot: snapshot ? { ...snapshot, promptStudioSettings: settings } : null,
-      llmAmplified: draft.llmEnabled,
       loraState: plot.base?.loraState,
       modelState: plot.base?.modelState,
     }, settings),
@@ -2661,7 +2671,7 @@ async function copyPlotToNewChat(plot) {
   await state.chatSaveChain;
   if (activeChat()?.id !== chat.id) return;
   state.panel.querySelector(".promptstudio-plot-basics textarea")?.focus({ preventScroll: true });
-  if (state.chatPersistenceBlocked || state.panel.querySelector("[data-chat-save-failure]")) return;
+  if (state.chatPersistenceBlocked || state.chatSaveError) return;
   setStatus("Plot copied to a new chat. Adjust the controls, then start the plot when ready.", "ready");
 }
 
@@ -3519,7 +3529,7 @@ async function preparePlotBase(draft, mainPrompt, finalPrompt, controlSettings =
     frozenSettings.additional_input_selections,
   );
   applyImageOutputSettings(context.snapshot);
-  if (!draft.sourceSnapshot?.output) applySpatialInputs(context.snapshot, context.profile, spatialInputs || spatialDefaults(context.profile));
+  if (!draft.sourceSnapshot?.output) await prepareSpatialInputs(context.snapshot, context.profile, spatialInputs || spatialDefaults(context.profile), api);
   validateMossRecipe(context.snapshot, context.profile);
   return {
     // ComfyUI's queue client needs both the executable output and the serialized
@@ -3550,6 +3560,7 @@ async function startPlotRun() {
     renderPlotWorkspace();
     return;
   }
+  saveSettings();
   state.plotSubmitting.add(chat.id);
   state.plotErrors.delete(chat.id);
   renderPlotWorkspace();
@@ -3767,6 +3778,7 @@ async function submitPlotCells(plotId, requestedIds = null) {
       if (activeChat()?.plotId === plotId) renderPlotWorkspace();
       try {
         const snapshot = snapshotForPlotCell(plot, cell);
+        restoreSubgraphWidgetValues(snapshot);
         if (hasChoices(snapshot)) throw new Error("Interactive Choice workflows run from the chat. Use a generation-only workflow for XYZ plots.");
         cell.provenance = await captureRuntimeProvenance(snapshot, "image", {plotId, cellId:cell.id});
         if (plot.status === "cancelled") break;
@@ -3967,6 +3979,41 @@ function refreshEmptyImageDropZone() {
   history.appendChild(zone);
 }
 
+let historyChatId, firstVisibleMessage;
+function historyMessages(chat) {
+  const tracked = chat?.messageWindow?.trackedIds;
+  if (!tracked?.length) return chat?.messages || [];
+  const hidden = new Set(tracked);
+  return chat.messages.filter(message => !hidden.has(message.id));
+}
+
+async function showEarlierMessages(history, button) {
+  const chat = activeChat();
+  if (!chat || button.disabled) return;
+  let messages = historyMessages(chat);
+  let index = messages.findIndex(message => message.id === firstVisibleMessage);
+  if (index <= 0 && chat.messageWindow?.remaining) {
+    button.disabled = true;
+    button.textContent = "Loading earlier messages…";
+    try {
+      if (!await loadEarlierMessages(chat.id) || chat !== activeChat()) return;
+    } catch (error) {
+      if (chat === activeChat()) setStatus(error.message, "warning");
+      return;
+    } finally {
+      button.disabled = false;
+      button.textContent = button.dataset.label;
+    }
+    messages = historyMessages(chat);
+    index = messages.findIndex(message => message.id === firstVisibleMessage);
+  }
+  const anchor = history.querySelector("[data-message-id]");
+  const top = anchor?.getBoundingClientRect().top;
+  firstVisibleMessage = messages[Math.max(0, index - CHAT_MESSAGE_PAGE_SIZE)]?.id;
+  renderChatHistory();
+  if (anchor?.isConnected) history.scrollBy({top:anchor.getBoundingClientRect().top - top, behavior:"instant"});
+}
+
 function renderChatHistory({ forceEnd = false } = {}) {
   const history = state.panel?.querySelector("#promptstudio-history");
   if (!history) return;
@@ -3977,15 +4024,33 @@ function renderChatHistory({ forceEnd = false } = {}) {
     return;
   }
   const wasNearEnd = forceEnd || historyShouldStickToEnd(history);
-  reconcileKeyedHistory(history, activeChat()?.messages || [], {
+  const chat = activeChat();
+  const messages = historyMessages(chat);
+  const previous = historyChatId === state.activeChatId && firstVisibleMessage
+    ? messages.findIndex(message => message.id === firstVisibleMessage) : -1;
+  const start = previous < 0 ? Math.max(0, messages.length - CHAT_MESSAGE_PAGE_SIZE) : previous;
+  historyChatId = state.activeChatId;
+  firstVisibleMessage = messages[start]?.id;
+  const earlier = { id: "", count: start + (chat?.messageWindow?.remaining || 0) };
+  const visible = earlier.count ? [earlier, ...messages.slice(start)] : messages;
+  reconcileKeyedHistory(history, visible, {
     namespace: state.activeChatId,
-    signature: message => historySignature([message,
+    key: message => message === earlier ? "earlier-messages" : `message-${message.id}`,
+    signature: message => message === earlier ? String(earlier.count) : historySignature([message,
       message.images?.length ? [state.busy, activeChat()?.selectedSource] : null,
       message.captionOffer ? activeChat()?.initialized : null,
       message.studioProposal ? [activeChat()?.studioDiscussion, selectedAction(), state.busy,
         state.studioTurnBusyChatIds.has(state.activeChatId)] : null,
       message.promptId ? state.generationProgress.get(String(message.promptId)) : null]),
-    create: message => renderMessage(message, { scroll: false, append: false }),
+    create: message => {
+      if (message !== earlier) return renderMessage(message, { scroll: false, append: false });
+      const button = history.ownerDocument.createElement("button");
+      button.type = "button";
+      button.className = "promptstudio-chat-load-older";
+      button.textContent = button.dataset.label = `Show earlier messages (${earlier.count})`;
+      button.addEventListener("click", () => showEarlierMessages(history, button));
+      return button;
+    },
   });
   const previousScrollTop = history.scrollTop;
   refreshEmptyImageDropZone();
@@ -4120,7 +4185,7 @@ function updateAmplificationMode({ announce = true, persist = true } = {}) {
   state.panel.dataset.useLlmAmplification = enabled ? "true" : "false";
   if (announce) state.panel.querySelector("#promptstudio-revision").value = enabled ? "" : state.currentPrompt;
   updateComposeMode();
-  if (persist) saveSettings();
+  if (persist) stageSettings();
   if (!announce) return;
   if (enabled) {
     markControlsChanged();
@@ -4147,7 +4212,11 @@ function syncManualPrompt(value) {
   }
   updateMainPromptEditor(value, { render: false });
   updatePromptEditor(value);
-  syncActiveChat({ render: false });
+  if (chat) {
+    chat.mainPrompt = value;
+    chat.finalPrompt = chat.currentPrompt = value;
+    chat.updatedAt = Date.now();
+  }
   refreshEditorPresentation();
 }
 
@@ -4166,6 +4235,7 @@ function createChat() {
     reusable.createdAt = promotedAt;
     reusable.updatedAt = promotedAt;
     activateChat(reusable.id);
+    saveChats();
     return;
   }
   const chat = normalizeChat({
@@ -4193,21 +4263,28 @@ function createChat() {
   activateChat(chat.id);
 }
 
-function deleteChat(chatId) {
+async function deleteChat(chatId) {
   imageChoices.invalidate(chatId);
   if (state.busy) return;
   if (chatId === state.activeChatId) commitPromptEditorVersion();
-  const index = state.chats.findIndex((chat) => chat.id === chatId);
-  if (index < 0) return;
-  const chat = state.chats[index];
-  if (chat.consultPendingJob) return;
+  const chat = state.chats.find(item => item.id === chatId) || state.chatSummaries.get(chatId);
+  if (!chat || chat.consultPendingJob || chat.pendingCount) return;
   const view = state.panel?.ownerDocument.defaultView;
   if (!view?.confirm(`Delete the chat from ${chatTitle(chat.createdAt)}? This cannot be undone.`)) return;
   const wasActive = chat.id === state.activeChatId;
+  if (wasActive && state.chats.length === 1) {
+    const next = [...state.chatSummaries.values()].find(item => item.id !== chatId && !state.chatDeletedIds.has(item.id));
+    if (next) {
+      try { await loadChatDetail(next.id); }
+      catch (error) { setStatus(error.message, "warning"); return; }
+      if (state.busy || state.activeChatId !== chatId) return;
+    }
+  }
   const workflowSelections = newChatWorkflowSelections(captureWorkflowSelections());
   const editPromptMode = selectedEditPromptMode();
   state.chatDeletedIds.add(chat.id);
-  state.chats.splice(index, 1);
+  state.chatSummaries.delete(chat.id);
+  state.chats = state.chats.filter(item => item.id !== chatId);
   if (!state.chats.length) {
     const replacement = normalizeChat({ ...workflowSelections, editPromptMode, studioSettings: newChatStudioSettings(captureStudioSettings()) });
     state.chats.push(replacement);
@@ -4223,8 +4300,19 @@ function deleteChat(chatId) {
   saveChats({ immediate: true });
 }
 
-function activateChat(chatId) {
+let chatSelection = 0;
+async function activateChat(chatId, trigger) {
+  const selection = ++chatSelection;
   if (state.busy && chatId !== state.activeChatId) return;
+  if (!state.chats.some(chat => chat.id === chatId) && state.chatSummaries.has(chatId)) {
+    trigger?.setAttribute("aria-busy", "true");
+    setStatus("Opening chat…", "working");
+    try { if (!await loadChatDetail(chatId)) return; }
+    catch (error) { if (selection === chatSelection) setStatus(error.message, "warning"); return; }
+    finally { trigger?.removeAttribute("aria-busy"); }
+    if (selection !== chatSelection || state.busy) return;
+    recoverStudioSubmissions([state.chats.find(chat => chat.id === chatId)]);
+  }
   const switchingChats = chatId !== state.activeChatId;
   if (switchingChats) {
     commitPromptEditorVersion();
@@ -4249,7 +4337,6 @@ function activateChat(chatId) {
   const undo = state.panel?.querySelector("#promptstudio-undo");
   if (undo) undo.disabled = state.versionIndex <= 0 || state.busy;
   setPanelDrawer("chats", false);
-  saveChats({ immediate: switchingChats });
   resumeSyncedGeneration();
 }
 
@@ -4287,7 +4374,10 @@ function setEditPromptMode(mode, { persist = false } = {}) {
   const normalized = mode === "edit_instruction" ? "edit_instruction" : "full_prompt";
   const control = state.panel?.querySelector(`input[name="promptstudio-edit-prompt-mode"][value="${normalized}"]`);
   if (control) control.checked = true;
-  if (persist) syncActiveChat();
+  if (persist && activeChat() && activeChat().editPromptMode !== normalized) {
+    stageChatFields(activeChat(), ["editPromptMode"]);
+    activeChat().editPromptMode = normalized;
+  }
 }
 
 function workflowProfileById(profileId) {
@@ -4321,8 +4411,7 @@ function setSelectionForModelNode(profileId, nodeId, modelName) {
   const normalized = cleanModelName(modelName);
   if (normalized) state.modelSelections[key] = normalized;
   else delete state.modelSelections[key];
-  saveModelSelections();
-  syncActiveChatSettings();
+  syncActiveChatSettings({ editing: true });
 }
 
 function generationModelState(profile, descriptors = profile?.modelNodes, storedSelections = state.modelSelections) {
@@ -4349,8 +4438,7 @@ function setSelectionsForLoraNode(profileId, nodeId, selections) {
   const key = loraSelectionKey(profileId, nodeId);
   if (selections.length) state.loraSelections[key] = selections;
   else delete state.loraSelections[key];
-  saveLoraSelections();
-  syncActiveChatSettings();
+  syncActiveChatSettings({ editing: true });
 }
 
 function generationLoraState(profile, descriptors = profile?.loraNodes, storedSelections = state.loraSelections) {
@@ -4374,13 +4462,13 @@ function setPromptStudioInputSelection(profile, descriptor, value) {
       schemaFingerprint: descriptor.schemaFingerprint,
     };
   }
-  syncActiveChatSettings();
+  syncActiveChatSettings({ editing: true });
   refreshStudioStatus();
 }
 
 function resetPromptStudioInputSelection(profile, descriptor) {
   delete state.additionalInputSelections[promptStudioInputSelectionKey(profile?.id, descriptor?.id)];
-  syncActiveChatSettings();
+  syncActiveChatSettings({ editing: true });
   refreshAdditionalInputsSection();
   refreshStudioStatus();
 }
@@ -4510,6 +4598,7 @@ function generationUiFingerprint() {
   return JSON.stringify({
     action,
     profileId: profile?.id || "",
+    promptSettings: controlsFingerprint(),
     mainPrompt: state.mainPrompt,
     finalPrompt: state.currentPrompt,
     sourceImage: action === "create" ? null : storedImageReference(editingSource()),
@@ -4792,6 +4881,7 @@ function buildLoraNodeControls(profile, descriptor, catalog) {
   addRow.className = "promptstudio-lora-add";
   const select = createSearchableSelect({
     items: catalog.filter(item => !used.has(item.name.toLowerCase())),
+    folderType: descriptor.loraType,
     label: `Add a ${descriptor.loraType} LoRA`,
     placeholder: "Add a LoRA",
     emptyText: "No LoRAs available",
@@ -4859,7 +4949,15 @@ async function refreshLoraSection({ refresh = false } = {}) {
 }
 
 function announceWorkflowSelection(action, { persist = true } = {}) {
-  if (persist) syncActiveChat();
+  const chat = activeChat();
+  if (persist && chat) {
+    const field = action + "WorkflowId";
+    const selected = captureWorkflowSelections(chat)[field];
+    if (chat[field] !== selected) {
+      stageChatFields(chat, [field]);
+      chat[field] = selected;
+    }
+  }
   refreshWorkflowDefaultButtons();
   const profile = selectedWorkflowProfile(action);
   updateComposeMode();
@@ -5102,6 +5200,7 @@ function setupApiConnectionState() {
 
 function setBusy(busy) {
   state.busy = busy;
+  if (busy) state.llmStatusTimer?.wake();
   queueMicrotask(syncBackgroundActivityIndicator);
   state.panel?.querySelectorAll("button[data-disable-busy]").forEach((button) => {
     button.disabled = busy;
@@ -5333,7 +5432,7 @@ function editingSource(sourceImage = null, chat = activeChat()) {
     || latestConversationImage(chat);
 }
 
-function restoreStoredCanonicalPrompt(data) {
+function restoreStoredCanonicalPrompt(data, controlsBaseline = data?.llmAmplified ? data.controlsFingerprint : "") {
   const finalPrompt = String(data?.canonicalPrompt || "");
   if (!finalPrompt.trim()) return false;
   const mainPrompt = String(data?.mainPrompt || finalPrompt);
@@ -5342,9 +5441,7 @@ function restoreStoredCanonicalPrompt(data) {
   if (chat) {
     chat.intentProvenance = normalizeIntentProvenance(data.intentProvenance);
     chat.initialized = true;
-    chat.controlsFingerprint = data.llmAmplified
-      ? normalizeStoredControlsFingerprint(data.controlsFingerprint, chat.studioSettings)
-      : "";
+    chat.controlsFingerprint = normalizeStoredControlsFingerprint(controlsBaseline, chat.studioSettings);
     chat.renderedMainPrompt = mainPrompt;
     chat.renderedFinalPrompt = finalPrompt;
     chat.mainPromptDirty = false;
@@ -5381,10 +5478,7 @@ function restoreStoredLoraState(data) {
     if (entry.selections.length) state.loraSelections[key] = entry.selections;
     else delete state.loraSelections[key];
   }
-  if (changed) {
-    saveLoraSelections();
-    syncActiveChatSettings();
-  }
+  if (changed) syncActiveChatSettings({ editing: true });
   if (selectedWorkflowProfileId() === profileId) refreshLoraSection();
   return true;
 }
@@ -5408,10 +5502,7 @@ function restoreStoredModelState(data) {
     state.modelSelections[key] = entry.modelName;
     changed = true;
   }
-  if (changed) {
-    saveModelSelections();
-    syncActiveChatSettings();
-  }
+  if (changed) syncActiveChatSettings({ editing: true });
   if (selectedWorkflowProfileId() === profileId) refreshModelSection();
   return true;
 }
@@ -5715,7 +5806,7 @@ function activeVideoStudioTarget() {
 function videoHandoffAvailability() {
   const target = activeVideoStudioTarget();
   const now = Date.now();
-  const directStatus = directVideoStudioStatus();
+  const directStatus = target?.direct ? target : directVideoStudioStatus();
   const recentPresence = [
     ...state.videoStudioPresence.values(),
     ...state.videoStudioServerPresence.values(),
@@ -5756,8 +5847,11 @@ function updateVideoHandoffAction(button, availability = videoHandoffAvailabilit
 }
 
 function refreshVideoHandoffActions() {
+  const buttons = state.panel?.querySelectorAll(".promptstudio-video-handoff");
+  if (!buttons?.length) return;
   const availability = videoHandoffAvailability();
-  for (const button of state.panel?.querySelectorAll(".promptstudio-video-handoff") || []) {
+  for (const button of buttons) {
+    if (button.title === availability.reason && button.dataset.available === String(availability.available)) continue;
     updateVideoHandoffAction(button, availability);
   }
 }
@@ -5990,9 +6084,10 @@ function storedGenerationSettings(data, fallback = newChatStudioSettings(capture
   const profile = workflowProfileById(profileId);
   const settings = normalizeStudioSettings({
     ...fallback,
+    // Older images record the mode only on the message. Prefer the saved settings when present.
+    use_llm_amplification: data.llmAmplified ?? fallback.use_llm_amplification,
     ...snapshot?.promptStudioSettings,
     ...studioSettingsFromControlsFingerprint(data.controlsFingerprint).values,
-    use_llm_amplification: Boolean(data.llmAmplified),
     generation_action: data.generationAction === "edit" ? "edit" : "create",
     output_length_custom: snapshot?.promptStudioSettings?.output_length_custom ?? true,
   });
@@ -6030,10 +6125,17 @@ async function copyGenerationToNewChat(data, { includeImage = false } = {}) {
     return setStatus("This older image has no complete saved generation inputs to copy.", "warning");
   }
   const action = data.generationAction || "create";
+  const profile = workflowProfileById(data.workflowProfileId);
   const chat = normalizeChat({
     initialized: true,
     mainPrompt: data.mainPrompt || data.canonicalPrompt, finalPrompt: data.canonicalPrompt,
     studioSettings: storedGenerationSettings(data),
+    spatialInputs: {
+      ...structuredClone(activeChat()?.spatialInputs || {}),
+      [data.workflowProfileId]: spatialInputsFromSnapshot(data.generationSnapshot, {
+        ...profile, resultNodeIds: data.resultNodeIds?.length ? data.resultNodeIds : profile?.resultNodeIds,
+      }),
+    },
     // Saved inputs identify only the generating workflow; retain the source
     // chat's other routes instead of letting empty selectors choose the first.
     ...captureWorkflowSelections(),
@@ -6045,7 +6147,8 @@ async function copyGenerationToNewChat(data, { includeImage = false } = {}) {
   });
   state.chats.push(chat);
   activateChat(chat.id);
-  restoreStoredCanonicalPrompt(data);
+  restoreStoredCanonicalPrompt(data, chat.studioSettings.use_llm_amplification
+    ? controlsFingerprint() : "");
   if (includeImage) {
     // Reuse the output reference; the copied result owns its saved inputs only.
     appendMessage("assistant", "", { ...data, generationState: "complete" });
@@ -6061,7 +6164,7 @@ async function copyGenerationToNewChat(data, { includeImage = false } = {}) {
   await state.chatSaveChain;
   if (activeChat()?.id !== chat.id) return;
   state.panel.querySelector("#promptstudio-revision")?.focus({ preventScroll: true });
-  if (state.chatPersistenceBlocked || state.panel.querySelector("[data-chat-save-failure]")) return;
+  if (state.chatPersistenceBlocked || state.chatSaveError) return;
   setStatus("Copied to a new chat. Generate uses the saved workflow, prompts and seed until you change the prompts or controls.", "ready");
 }
 
@@ -6215,8 +6318,9 @@ async function restoreImageComparisonInputs(record, { newSession = false } = {})
   useStoredCanonicalPrompt(saved, null);
   if (!armStoredGenerationReplay(saved, { allowMissingProfile: true })) throw new Error("The saved generation could not be armed for replay.");
   updateComposeMode();
+  saveSettings();
   await saveChats({ immediate: true });
-  if (state.chatPersistenceBlocked || state.panel.querySelector("[data-chat-save-failure]")) {
+  if (state.chatPersistenceBlocked || state.chatSaveError) {
     throw new Error("Saved inputs are applied locally, but could not be saved. Keep this tab open and retry saving before reloading.");
   }
   setStatus("Saved inputs restored. Generate reviews and uses the saved workflow and seed; no generation has started.", "ready");
@@ -6460,7 +6564,8 @@ function renderGenerationProgress(message, data) {
       ? "Upscaling…"
       : "Generating…");
 
-  const signature = JSON.stringify([statusText, percent, data.llmTokenCount, data.operationId]);
+  const stepTotal = samplerStepTotal(progress?.samplerStep);
+  const signature = JSON.stringify([statusText, percent, stepTotal, data.llmTokenCount, data.operationId]);
   if (existing?.dataset.progressSignature === signature) return;
   const container = message.ownerDocument.createElement("div");
   container.className = "promptstudio-generation-progress";
@@ -6504,6 +6609,7 @@ function renderGenerationProgress(message, data) {
   if (percent != null) fill.style.width = `${percent}%`;
   track.appendChild(fill);
   container.append(status, track);
+  updateSamplerBar(track, stepTotal);
   if (data.operationId) {
     const cancel = document.createElement("button");
     cancel.type = "button";
@@ -6523,6 +6629,7 @@ function renderGenerationProgress(message, data) {
       // Cancel owns a stable message ID. Preserve its focus/press through ticks.
       if (previous && child.matches('button')) continue;
       if (previous) patchHistoryCard(previous, child);
+      else if (child.classList.contains("promptstudio-step-progress")) existing.querySelector(".promptstudio-generation-progress-track").before(child);
       else existing.appendChild(child);
     }
   } else message.appendChild(container);
@@ -6768,7 +6875,7 @@ function updateStudioOperation(messageId, changes = {}) {
     state.operationControllers.delete(record.message.operationId);
   }
   record.chat.updatedAt = record.message.updatedAt;
-  saveChats({ immediate: ["cancelled", "error", "complete"].includes(record.message.operationPhase) });
+  if (["cancelled", "error", "complete"].includes(record.message.operationPhase)) saveChats({ immediate: true });
   renderChatList();
   if (record.chat.id === state.activeChatId) {
     renderChatHistory();
@@ -6970,7 +7077,6 @@ function syncMainPromptEditor(prompt, { userEdit = false } = {}) {
     chat.pendingGeneration = null;
   }
   chat.updatedAt = Date.now();
-  saveChats();
   if (userEdit) refreshEditorPresentation();
   else refreshEmptyImageDropZone();
 }
@@ -6992,7 +7098,6 @@ function syncCanonicalEditor(prompt, { userEdit = false } = {}) {
     chat.pendingGeneration = null;
   }
   chat.updatedAt = Date.now();
-  saveChats();
   if (userEdit) refreshEditorPresentation();
   else updateComposeMode();
 }
@@ -7185,7 +7290,7 @@ async function loadOllamaModels({ announce = false } = {}) {
     const models = data.models.map(String).filter(Boolean);
     setBackendOptions("promptstudio-ollama-model", models,
       select.value !== initialValue ? select.value : selected, "No local models found");
-    saveSettings();
+    stageSettings({ editing: false });
     if (announce) setStatus(`Loaded ${models.length} Ollama model${models.length === 1 ? "" : "s"}.`, models.length ? "ready" : "warning");
   } catch (error) {
     if (announce && backendDiscoveryRequests.get(select) === request) setStatus(error.message || String(error), "warning");
@@ -7219,7 +7324,7 @@ async function loadLlamacppModels({ announce = false } = {}) {
     const models = data.models.map(String).filter(Boolean);
     setBackendOptions("promptstudio-llamacpp-model", models,
       select.value !== initialValue ? select.value : selected, "No models reported");
-    saveSettings();
+    stageSettings({ editing: false });
     if (announce) setStatus(`Loaded ${models.length} Llama.cpp model${models.length === 1 ? "" : "s"}.`, models.length ? "ready" : "warning");
   } catch (error) {
     if (announce && backendDiscoveryRequests.get(select) === request) setStatus(error.message || String(error), "warning");
@@ -7262,7 +7367,7 @@ async function loadLlamacppConfigProfiles({ announce = false, preferred = "" } =
         syncLlmProviderControls();
       }
     }
-    saveSettings();
+    stageSettings({ editing: false });
     refreshLlmStatus();
     if (announce) {
       setStatus(
@@ -7282,24 +7387,44 @@ async function loadLlamacppConfigProfiles({ announce = false, preferred = "" } =
   }
 }
 
+function rememberLlamacppProfile(profile) {
+  const connection = llmConnectionPayload();
+  state.llamacppPreferredProfile = profile;
+  try {
+    commitJsonFields(STORAGE_KEY, {
+      llm_provider: connection.llm_provider,
+      llamacpp_config_profile: profile,
+      llamacpp_executable: connection.llamacpp_executable,
+      llamacpp_url: connection.llamacpp_url,
+      llamacpp_generation_settings: selectedLlamacppGenerationSettings(),
+    });
+  } catch (error) {
+    setStatus(error.message || "Could not remember the Llama.cpp profile.", "warning");
+  }
+}
+
 function applyLlamacppAutostartStatus(data) {
   const enabled = data?.enabled === true;
   const checkbox = state.panel?.querySelector("#promptstudio-llamacpp-autostart");
   const executable = state.panel?.querySelector("#promptstudio-llamacpp-executable");
   const profile = state.panel?.querySelector("#promptstudio-llamacpp-config-profile");
   state.llamacppAutostartEnabled = enabled;
+  state.llamacppAutostartPreference = data;
   if (checkbox) checkbox.checked = enabled;
   if (enabled && executable && data.llamacpp_executable) {
     executable.value = String(data.llamacpp_executable);
   }
-  if (enabled && profile && data.llamacpp_config_profile) {
+  if (enabled && profile && !state.llamacppPreferredProfile && data.llamacpp_config_profile) {
     const selected = String(data.llamacpp_config_profile);
     if (![...profile.options].some((option) => option.value === selected)) {
       profile.appendChild(new Option(selected, selected));
     }
-    profile.value = selected;
+    if (profile.value !== selected || !state.llamacppConfigLlmProfiles.has(selected)) {
+      profile.value = selected;
+      void loadLlamacppConfigProfiles({ preferred: selected });
+    }
   }
-  saveSettings();
+  stageSettings({ editing: false });
 }
 
 function llamacppKeepModelsLoadedPreference() {
@@ -7311,16 +7436,21 @@ function llamacppKeepModelsLoadedPreference() {
 async function loadLlamacppAutostartPreference({ announce = false, syncPreference = true } = {}) {
   if (state.llamacppAutostartBusy) return;
   state.llamacppAutostartBusy = true;
+  const initialProfile = state.llamacppPreferredProfile;
   const checkbox = state.panel?.querySelector("#promptstudio-llamacpp-autostart");
   if (checkbox) checkbox.disabled = true;
   try {
     const response = await api.fetchApi(LLAMACPP_AUTOSTART_ENDPOINT);
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || `Could not load Llama.cpp autostart (${response.status}).`);
-    applyLlamacppAutostartStatus(data);
-    // Migrate existing browser-only memory preferences for unattended startup.
+    if (!state.llamacppAutostartEdited && !state.llamacppAutostartSavePending) applyLlamacppAutostartStatus(data);
+    if (data.enabled && state.llamacppPreferredProfile && state.llamacppPreferredProfile !== initialProfile
+        && !state.llamacppAutostartSavePending) {
+      state.llamacppAutostartSavePending = {...data, llamacpp_config_profile: state.llamacppPreferredProfile};
+    }
+    // Carry older browser preferences forward at the next explicit submission.
     if (syncPreference && data.enabled && data.keep_models_loaded !== llamacppKeepModelsLoadedPreference()) {
-      state.llamacppAutostartSavePending = true;
+      state.llamacppAutostartEdited = true;
     }
     if (announce) {
       setStatus(data.enabled ? "Llama.cpp will start with ComfyUI." : "Llama.cpp autostart is off.", "ready");
@@ -7330,46 +7460,47 @@ async function loadLlamacppAutostartPreference({ announce = false, syncPreferenc
   } finally {
     state.llamacppAutostartBusy = false;
     if (checkbox) checkbox.disabled = false;
-    if (state.llamacppAutostartSavePending) await saveLlamacppAutostartPreference();
+    if (state.llamacppAutostartSavePending) await saveLlamacppAutostartPreference(state.llamacppAutostartSavePending);
   }
 }
 
-async function saveLlamacppAutostartPreference({ announce = false } = {}) {
-  if (state.llamacppAutostartBusy) {
-    state.llamacppAutostartSavePending = true;
-    return;
-  }
+async function saveLlamacppAutostartPreference(queuedPreference) {
   const checkbox = state.panel?.querySelector("#promptstudio-llamacpp-autostart");
   if (!checkbox) return;
-  state.llamacppAutostartSavePending = false;
+  const preference = queuedPreference || {
+    enabled: checkbox.checked,
+    keep_models_loaded: llamacppKeepModelsLoadedPreference(),
+    llamacpp_executable: state.panel.querySelector("#promptstudio-llamacpp-executable")?.value.trim() || "",
+    llamacpp_config_profile: state.panel.querySelector("#promptstudio-llamacpp-config-profile")?.value || "",
+  };
+  if (!queuedPreference) state.llamacppAutostartEdited = false;
+  if (state.llamacppAutostartBusy) {
+    state.llamacppAutostartSavePending = preference;
+    return;
+  }
+  state.llamacppAutostartSavePending = null;
+  const previousPreference = state.llamacppAutostartPreference;
+  state.llamacppAutostartPreference = preference;
   state.llamacppAutostartBusy = true;
   checkbox.disabled = true;
   try {
     const response = await api.fetchApi(LLAMACPP_AUTOSTART_ENDPOINT, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        enabled: checkbox.checked,
-        keep_models_loaded: llamacppKeepModelsLoadedPreference(),
-        llamacpp_executable: state.panel?.querySelector("#promptstudio-llamacpp-executable")?.value.trim() || "",
-        llamacpp_config_profile: state.panel?.querySelector("#promptstudio-llamacpp-config-profile")?.value || "",
-      }),
+      body: JSON.stringify(preference),
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || `Could not save Llama.cpp autostart (${response.status}).`);
-    applyLlamacppAutostartStatus(data);
-    if (announce) {
-      setStatus(data.enabled ? "Llama.cpp will start with ComfyUI." : "Llama.cpp autostart disabled.", "ready");
-    }
+    state.llamacppAutostartEnabled = data.enabled === true;
+    state.llamacppAutostartPreference = data;
   } catch (error) {
+    state.llamacppAutostartPreference = previousPreference;
+    state.llamacppAutostartEdited = true;
     setStatus(error.message || String(error), "warning");
-    state.llamacppAutostartBusy = false;
-    await loadLlamacppAutostartPreference({ syncPreference: false });
-    return;
   } finally {
     state.llamacppAutostartBusy = false;
     checkbox.disabled = false;
-    if (state.llamacppAutostartSavePending) await saveLlamacppAutostartPreference();
+    if (state.llamacppAutostartSavePending) await saveLlamacppAutostartPreference(state.llamacppAutostartSavePending);
   }
 }
 
@@ -7384,13 +7515,6 @@ function syncLlmProviderControls({ refreshModels = false } = {}) {
   if (help) help.textContent = `Rewrite prompts through ${llmProviderName()}`;
   const profileControl = state.panel?.querySelector(".promptstudio-llm-profile-control");
   if (profileControl) profileControl.hidden = provider === "llamacpp";
-  const consultProfileEdit = state.panel?.querySelector("#promptstudio-consult-edit-llm-profile");
-  if (consultProfileEdit) {
-    consultProfileEdit.textContent = provider === "llamacpp" ? "Edit config" : "Edit profile";
-    consultProfileEdit.title = provider === "llamacpp"
-      ? "Edit sampler and request settings in the selected Llama.cpp config"
-      : "Edit the active LLM profile";
-  }
   if (provider === "llamacpp") closeLlmProfileEditor({ restoreFocus: false });
   const thinking = state.panel?.querySelector("#promptstudio-thinking-control");
   if (thinking) {
@@ -7405,8 +7529,8 @@ function syncLlmProviderControls({ refreshModels = false } = {}) {
   if (state.llmStatusTimer) refreshLlmStatus();
 }
 
-async function loadConfig() {
-  const response = await api.fetchApi("/promptstudio/prompt-studio/config");
+async function loadConfig({refreshModels = true} = {}) {
+  const response = await api.fetchApi("/promptstudio/prompt-studio/config", {cache: "no-store"});
   if (!response.ok) throw new Error(`Could not load Prompt Studio configuration (${response.status}).`);
   state.config = await response.json();
   const settings = normalizeStudioSettings(activeChat()?.studioSettings || getSettings());
@@ -7419,10 +7543,22 @@ async function loadConfig() {
   applyStudioSettings(activeChat());
   renderKnownReferenceHighlights();
   renderAdditionalInstructionTemplateHighlights();
+  if (!refreshModels) return;
   if (selectedLlmProvider() === "ollama") await loadOllamaModels({ announce: false });
   if (selectedLlmProvider() === "llamacpp") {
-    await loadLlamacppConfigProfiles({ announce: false, preferred: settings.llamacpp_config_profile });
+    await loadLlamacppConfigProfiles({ announce: false });
     await loadLlamacppModels({ announce: false });
+  }
+}
+
+async function refreshChangedPromptSettings() {
+  if (!state.config?.mutation_revision) return;
+  const response = await api.fetchApi("/promptstudio/prompt-studio/config-revisions", {cache: "no-store"});
+  if (!response.ok) throw new Error("Could not check the current prompt settings.");
+  const revisions = await response.json();
+  if (revisions.mutation_revision !== state.config.mutation_revision
+      || revisions.model_profiles_revision !== state.config.model_profiles_revision) {
+    await refreshRuntimeConfigAfterMutation();
   }
 }
 
@@ -7514,22 +7650,20 @@ function captureRepeatQueueSettings(action, chat = activeChat()) {
   return settings;
 }
 
-function randomizeSnapshotSeeds(snapshot) {
-  for (const node of Object.values(snapshot?.output || {})) {
+function randomizeSnapshotSeeds(snapshot, additionalInputs = []) {
+  for (const [nodeId, node] of Object.entries(snapshot?.output || {})) {
     for (const name of Object.keys(node?.inputs || {})) {
-      if (/^(seed|noise_seed)$/i.test(name)) node.inputs[name] = Math.floor(Math.random() * 0x100000000);
+      if (!/^(seed|noise_seed)$/i.test(name)) continue;
+      // An explicit Prompt Studio Input owns its connected value.
+      if (additionalInputs.some(input => input.targetNodeId === nodeId && input.targetInputName === name)) continue;
+      node.inputs[name] = Math.floor(Math.random() * 0x100000000);
     }
   }
 }
 
-function generationMatchesLatestQueuedPrompt(
-  chat = activeChat(),
-  mainPrompt = state.mainPrompt,
-  finalPrompt = state.currentPrompt,
-) {
-  const latestGeneration = [...(chat?.messages || [])]
-    .reverse()
-    .find((message) => Boolean(message.promptId && message.canonicalPrompt));
+function generationMatchesLatestQueuedPrompt(chatId, mainPrompt, finalPrompt) {
+  const chat = state.chats.find(item => item.id === chatId);
+  const latestGeneration = chat?.messages.findLast(message => message.promptId && message.canonicalPrompt);
   if (!latestGeneration) return false;
   // Compare submitted prompts, not editor/control bookkeeping. A manual Final
   // or restored draft can differ from state even on an unchanged repeat.
@@ -7711,12 +7845,18 @@ function scheduleGenerationProgress(record) {
   paintGenerationProgress();
 }
 
-function updateGenerationProgress(promptId, progress = {}) {
-  const record = studioGenerationRecord(promptId);
-  const stored = record?.message;
-  if (!stored || !["queued", "generating"].includes(stored.generationState)) return;
+function updateGenerationProgress(promptId, progress = {}, event) {
   const id = String(promptId);
   const current = state.generationProgress.get(id) || {};
+  const record = studioGenerationRecord(promptId);
+  const stored = record?.message;
+  if (!stored || !["queued", "generating"].includes(stored.generationState)) {
+    // Queue acceptance can precede the chat record while GPU handoff is pending.
+    if (!stored) recordSamplerEvent(current.samplerStep, event);
+    return;
+  }
+  if (!Object.hasOwn(current, "samplerStep")) current.samplerStep = planSamplerStep(stored.generationSnapshot?.output, stored.resultNodeIds);
+  recordSamplerEvent(current.samplerStep, event);
   state.generationProgress.set(id, { ...current, ...progress });
   if (stored.generationState === "queued" && ["generating", "finalizing"].includes(progress.phase)) {
     setStudioGenerationState(id, "generating");
@@ -7731,7 +7871,6 @@ function updateStudioGenerationText(promptId, text) {
   record.message.text = String(text || "");
   record.message.updatedAt = Date.now();
   record.chat.updatedAt = record.message.updatedAt;
-  saveChats();
   renderChatList();
   const element = studioGenerationElement(record);
   const history = element?.closest("#promptstudio-history");
@@ -7774,6 +7913,9 @@ function setStudioGenerationState(promptId, generationState) {
   }
   record.message.updatedAt = Date.now();
   record.chat.updatedAt = record.message.updatedAt;
+  if (record.message.operationId && ["complete", "error", "cancelled"].includes(generationState)) {
+    void checkpointChatDraft(record.chat, record.message).catch(error => setStatus(error.message, "warning"));
+  }
   saveChats();
   renderChatList();
   const element = studioGenerationElement(record);
@@ -7856,6 +7998,7 @@ function promptAgentConversationSnapshot(chat) {
         text: message.text,
         context: message.context,
       })),
+    promptAgentHistory(activeConsultAgent(chat)),
   );
 }
 
@@ -8228,13 +8371,21 @@ function resumeAllStudioGenerations() {
   }
 }
 
-function recoverStudioSubmissions() {
+function recoverStudioSubmissions(chats = state.chats) {
   // Only called after loading history, not while applying another tab's edits.
-  for (const chat of state.chats) {
+  const candidates = [];
+  let savedOutputs;
+  for (const chat of chats) {
     for (const message of chat.messages || []) {
-      if (message.promptId || !message.operationId
-          || ["complete", "error", "cancelled"].includes(message.operationPhase)
+      const interrupted = message.text === interruptedSubmissionMessage;
+      if ((!interrupted && message.promptId) || !message.operationId
+          || (!interrupted && ["complete", "error", "cancelled"].includes(message.operationPhase))
           || state.operationControllers.has(message.operationId)) continue;
+      if (message.images?.length && (interrupted || !message.choiceStages?.length)) {
+        updateStudioOperation(message.id, { generationState: "complete", operationPhase: "complete", operationStatus: "Complete", text: "" });
+        continue;
+      }
+      candidates.push(message);
       const controller = new AbortController();
       state.operationControllers.set(message.operationId, controller);
       void (async () => {
@@ -8248,8 +8399,8 @@ function recoverStudioSubmissions() {
               continue;
             }
             const live = studioOperationRecord(message.id)?.message;
-            if (controller.signal.aborted || !live || live.promptId || ["complete", "error", "cancelled"].includes(live.operationPhase)) return;
-            if (!promptId && ++missingChecks < 3) {
+            if (controller.signal.aborted || !live || live.promptId || (live.text !== interruptedSubmissionMessage && ["complete", "error", "cancelled"].includes(live.operationPhase))) return;
+            if (!promptId && !interrupted && ++missingChecks < 3) {
               await new Promise(resolve => setTimeout(resolve, 1500));
               continue;
             }
@@ -8257,7 +8408,17 @@ function recoverStudioSubmissions() {
               updateStudioOperation(message.id, { promptId, generationState: "queued", operationPhase: "queued", operationStatus: "Queued", text: "" });
               resumeAllStudioGenerations();
             } else {
-              updateStudioOperation(message.id, { generationState: "error", operationPhase: "error", operationStatus: "Interrupted", text: interruptedSubmissionMessage });
+              savedOutputs ||= findSavedImageOutputs(api, candidates);
+              let outputs;
+              try { outputs = (await savedOutputs)[message.operationId]; }
+              catch (error) { setStatus(error.message, "warning"); return; }
+              const current = studioOperationRecord(message.id)?.message;
+              if (!current || current !== live || controller.signal.aborted || current.promptId) return;
+              if (outputs?.length) {
+                updateStudioOperation(message.id, { images: outputs, generationState: "complete", operationPhase: "complete", operationStatus: "Complete", text: "" });
+              } else if (!interrupted) {
+                updateStudioOperation(message.id, { generationState: "error", operationPhase: "error", operationStatus: "Interrupted", text: interruptedSubmissionMessage });
+              }
             }
             return;
           }
@@ -8464,6 +8625,7 @@ async function cancelComfyPrompt(promptId) {
 
 const reserveGenerationSubmission = createSubmissionOrder();
 async function queueGeneration({
+  directMainInput = false,
   choiceContinuation = null,
   spatialInputs = undefined,
   additionalInputSelections = undefined,
@@ -8520,6 +8682,14 @@ async function queueGeneration({
     operationMessage.operationId = makeId();
     operationMessage.promptId = "";
     operationMessage.operationPhase = "submitted";
+  }
+  if (directMainInput && !generationSnapshot) {
+    const response = await api.fetchApi("/promptstudio/prompt-studio/prepare-main-prompt", {
+      method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({prompt: mainPrompt}),
+    });
+    const data = await response.json();
+    if (!response.ok || typeof data.prompt !== "string") throw new Error(data.error || "Could not prepare the Main prompt.");
+    executionPrompt = finalPrompt = data.prompt;
   }
   const queueProfile = workflowProfileById(workflowProfileId) || selectedWorkflowProfile(action);
   const queueStatus = generationSnapshot || (queueProfile?.snapshot?.output && !changedWorkflowPaths.has(queueProfile.path))
@@ -8578,6 +8748,7 @@ async function queueGeneration({
     resultFields: Array.isArray(resultFields) && resultFields.length ? resultFields.map(String) : ["images"],
     workflowName: String(workflowName || "Saved workflow"),
   } : await workflowQueueContext(action, workflowProfileId);
+  restoreSubgraphWidgetValues(context.snapshot);
   if (operationCancelled()) return false;
   if (replayExactGeneration) {
     if (!choiceContinuation && !(await reviewReplay(state.panel, storedGenerationSnapshot, storedGenerationSnapshot.provenance, "image"))) return false;
@@ -8596,16 +8767,6 @@ async function queueGeneration({
   const shouldRandomizeSeed = randomizeSeed == null
     ? Boolean(state.panel.querySelector("#promptstudio-randomize-seed")?.checked)
     : Boolean(randomizeSeed);
-  const useNewSeed = alwaysNewSeed || (
-    (forceNewSeed || (!preserveSeed && generationMatchesLatestQueuedPrompt(
-      chat,
-      mainPrompt,
-      finalPrompt,
-    )))
-    && shouldRandomizeSeed
-  );
-  if (!replayExactGeneration && useNewSeed) randomizeSnapshotSeeds(context.snapshot);
-
   const secondaryInstructions = effectiveSecondaryInstructions(generationIntent, secondaryInstructionsOverride == null
     ? state.panel.querySelector("#promptstudio-secondary-instructions")?.value || ""
     : String(secondaryInstructionsOverride));
@@ -8735,30 +8896,26 @@ async function queueGeneration({
       context.profile,
       submittedAdditionalInputs,
     );
-    applySpatialInputs(context.snapshot, context.profile, submittedSpatialInputs);
+    await prepareSpatialInputs(context.snapshot, context.profile, submittedSpatialInputs, api);
     validateMossRecipe(context.snapshot, context.profile);
     syncImageOutputWorkflow(context.snapshot);
   }
 
   if (operationCancelled()) return false;
   normalizeSpatialSnapshot(context.snapshot);
-  // Recheck the actual submission, including old snapshots and manually authored prompts.
-  const promptInputs = Object.values(context.snapshot.output || {})
-    .filter(node => [SLOT_TYPE, UPSCALE_TYPE].includes(node.class_type) && typeof node.inputs?.prompt === "string")
-    .map(node => node.inputs);
-  const finalValidation = await api.fetchApi("/promptstudio/prompt-studio/validate-final-prompts", {
-    method: "POST", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({prompts: [executionPrompt, finalPrompt, ...promptInputs.map(inputs => inputs.prompt)]}),
-  });
-  const validated = await finalValidation.json();
-  if (!finalValidation.ok) throw new Error(validated.error || "Final prompt validation failed.");
-  if (!Array.isArray(validated.prompts) || validated.prompts.length !== promptInputs.length + 2
-      || validated.prompts.some(prompt => typeof prompt !== "string")) throw new Error("Invalid final prompt validation response.");
-  [executionPrompt, finalPrompt] = validated.prompts;
-  promptInputs.forEach((inputs, index) => { inputs.prompt = validated.prompts[index + 2]; });
+  const studioSettings = replayExactGeneration ? null : captureStudioSettings(chat);
+  // Compare in submission order so a rapid
+  // second click also sees the first accepted prompt.
+  await submission.ready;
   if (operationCancelled()) return false;
+  if (!replayExactGeneration) {
+    const reroll = forceNewSeed || (!preserveSeed && generationMatchesLatestQueuedPrompt(chat?.id, mainPrompt, finalPrompt));
+    if (alwaysNewSeed || (shouldRandomizeSeed && reroll)) {
+      randomizeSnapshotSeeds(context.snapshot, context.profile.additionalInputs);
+    }
+  }
   const queuedGenerationSnapshot = normalizeGenerationSnapshot(structuredClone(context.snapshot));
-  if (!replayExactGeneration) queuedGenerationSnapshot.promptStudioSettings = captureStudioSettings(chat);
+  if (!replayExactGeneration) queuedGenerationSnapshot.promptStudioSettings = studioSettings;
   queuedGenerationSnapshot.provenance = await captureRuntimeProvenance(context.snapshot, "image", {chatId:chat?.id || "", action});
   if (operationCancelled()) return false;
   let queuedResultNodeIds = replayExactGeneration && Array.isArray(resultNodeIds) && resultNodeIds.length
@@ -8799,8 +8956,6 @@ async function queueGeneration({
 
   let queued;
   let llmHandoffToken = "";
-  await submission.ready;
-  if (operationCancelled()) return false;
   state.queueing = true;
   try {
     llmHandoffToken = await releaseLlmBeforeGeneration();
@@ -8815,7 +8970,7 @@ async function queueGeneration({
     // Checkpoint recovery locally; a slow history server must not delay queueing.
     // The browser draft carries the submission identity across a lost response.
     saveChats();
-    await checkpointChatDraft(chat, operationMessage);
+    await checkpointChatDraft(chat, operationMessage ? studioOperationRecord(operationMessage.id)?.message || operationMessage : null);
     if (operationCancelled()) return false;
     if (operationMessage) updateStudioOperation(operationMessage.id, {
       operationStatus: "Waiting for ComfyUI to accept workflow…",
@@ -8829,6 +8984,11 @@ async function queueGeneration({
     try { queued = await api.queuePrompt(-1, submittedSnapshot); }
     catch (error) { imageChoices.abort(preparedChoice); throw error; }
     if (!queued?.prompt_id) imageChoices.abort(preparedChoice);
+    if (queued?.prompt_id && !consultTarget && !agentTarget) {
+      state.generationProgress.set(String(queued.prompt_id), {
+        phase: "queued", samplerStep: planSamplerStep(submittedSnapshot.output, queuedResultNodeIds),
+      });
+    }
     if (queued?.prompt_id) imageChoices.bind(preparedChoice, queued.prompt_id, async continuation => {
       try {
         return await queueGeneration({
@@ -8843,9 +9003,10 @@ async function queueGeneration({
       }
     });
     if (queued?.prompt_id && operationMessage && !operationCancelled()) {
-      updateStudioOperation(operationMessage.id, {
+      const accepted = updateStudioOperation(operationMessage.id, {
         promptId: String(queued.prompt_id), generationState: "queued", operationPhase: "queued", operationStatus: "Queued",
       });
+      if (accepted) void checkpointChatDraft(chat, accepted).catch(error => setStatus(error.message, "warning"));
       saveChats({ immediate: true });
     }
   } finally {
@@ -8979,7 +9140,6 @@ async function queueGeneration({
     chat.updatedAt = Date.now();
     saveChats();
   }
-  state.generationProgress.set(promptId, { phase: "queued" });
   const resultData = {
     ...referenceState,
     label: "ComfyUI",
@@ -9044,6 +9204,7 @@ async function queueUpscale(source, generationData = null, factor = null, workfl
     : "";
   const queueSettings = captureGenerationQueueSettings("upscale", activeChat());
   queueSettings.workflowReferenceInputs = workflowReferenceValues(chat, workflowProfileById(workflowProfileId) || selectedWorkflowProfile("upscale"));
+  saveSettings();
   const operation = createStudioOperation(chat, "upscale", "Preparing upscale…");
   try {
     await queueGeneration({
@@ -9135,6 +9296,7 @@ async function generateDirectPrompt(action = selectedAction(), {repeat = false} 
       ...queueSettings,
       action,
       executionPrompt: prompt,
+      directMainInput: !directReferenceEdit,
       mainPrompt,
       finalPrompt,
       independent: true,
@@ -9276,12 +9438,12 @@ function renderSystemStatusSummary() {
     || state.comfyUpdateNeedsRestart;
   const unhealthy = !state.apiConnected || llmUnhealthy || state.comfyUpdateError;
   const stateName = state.apiConnected && state.loraStudioGeneration?.reserved ? "busy" : (unhealthy ? "offline" : (processing ? "busy" : "idle"));
-  control.dataset.state = stateName;
-  control.dataset.updateActive = state.comfyUpdateBusy ? "true" : "false";
-  control.querySelector("summary").title = stateName === "offline"
+  setStatusProperty(control.dataset, "state", stateName);
+  setStatusProperty(control.dataset, "updateActive", state.comfyUpdateBusy ? "true" : "false");
+  setStatusProperty(control.querySelector("summary"), "title", stateName === "offline"
     ? "System status: attention needed"
-    : (stateName === "busy" ? "System status: processing" : "System status: ready");
-  label.textContent = state.comfyUpdateBusy
+    : (stateName === "busy" ? "System status: processing" : "System status: ready"));
+  const summaryLabel = state.comfyUpdateBusy
     ? `Updating ComfyUI${state.comfyUpdateTotalCount > 0 ? `: ${state.comfyUpdateDoneCount}/${state.comfyUpdateTotalCount}` : ""}`
     : (state.comfyUpdateError
       ? "ComfyUI update failed"
@@ -9290,47 +9452,47 @@ function renderSystemStatusSummary() {
         : (state.comfyUpdateMessage
           ? state.comfyUpdateMessage
           : (stateName === "offline" ? "Status: attention needed" : (stateName === "busy" ? "Status: processing" : "Status: ready")))));
-
-  if (state.apiConnected && state.loraStudioGeneration?.reserved) label.textContent = state.loraStudioGeneration.label;
+  setStatusProperty(label, "textContent", state.apiConnected && state.loraStudioGeneration?.reserved ? state.loraStudioGeneration.label : summaryLabel);
 
   if (!state.apiConnected) {
-    comfyDetail.textContent = "Not responding";
-    comfyDetail.dataset.state = "offline";
+    setStatusProperty(comfyDetail, "textContent", "Not responding");
+    setStatusProperty(comfyDetail.dataset, "state", "offline");
   } else if (state.comfyRestartBusy) {
-    comfyDetail.textContent = "Restart requested";
-    comfyDetail.dataset.state = "busy";
+    setStatusProperty(comfyDetail, "textContent", "Restart requested");
+    setStatusProperty(comfyDetail.dataset, "state", "busy");
   } else if (state.comfyUpdateMessage) {
-    comfyDetail.textContent = state.comfyUpdateMessage;
-    comfyDetail.dataset.state = state.comfyUpdateError
+    setStatusProperty(comfyDetail, "textContent", state.comfyUpdateMessage);
+    setStatusProperty(comfyDetail.dataset, "state", state.comfyUpdateError
       ? "offline"
-      : (state.comfyUpdateBusy || state.comfyUpdateNeedsRestart ? "busy" : "idle");
+      : (state.comfyUpdateBusy || state.comfyUpdateNeedsRestart ? "busy" : "idle"));
   } else if (state.loraStudioGeneration?.reserved) {
-    comfyDetail.textContent = state.loraStudioGeneration.label;
-    comfyDetail.dataset.state = "busy";
+    setStatusProperty(comfyDetail, "textContent", state.loraStudioGeneration.label);
+    setStatusProperty(comfyDetail.dataset, "state", "busy");
   } else if (comfyProcessing) {
     const queued = Math.max(0, Number(state.comfyQueueRemaining) || 0);
-    comfyDetail.textContent = queued ? `Processing · ${queued} queued` : "Processing";
-    comfyDetail.dataset.state = "busy";
+    setStatusProperty(comfyDetail, "textContent", queued ? `Processing · ${queued} queued` : "Processing");
+    setStatusProperty(comfyDetail.dataset, "state", "busy");
   } else {
-    comfyDetail.textContent = "Connected and ready";
-    comfyDetail.dataset.state = "idle";
+    setStatusProperty(comfyDetail, "textContent", "Connected and ready");
+    setStatusProperty(comfyDetail.dataset, "state", "idle");
   }
-  updateProgress.hidden = !state.comfyUpdateBusy;
+  setStatusProperty(updateProgress, "hidden", !state.comfyUpdateBusy);
   if (state.comfyUpdateBusy && state.comfyUpdateTotalCount > 0) {
-    updateProgress.max = state.comfyUpdateTotalCount;
-    updateProgress.value = Math.min(state.comfyUpdateDoneCount, state.comfyUpdateTotalCount);
-    updateProgress.setAttribute("aria-label", `ComfyUI update progress: ${state.comfyUpdateDoneCount} of ${state.comfyUpdateTotalCount}`);
+    setStatusProperty(updateProgress, "max", state.comfyUpdateTotalCount);
+    const value = Math.min(state.comfyUpdateDoneCount, state.comfyUpdateTotalCount);
+    if (!updateProgress.hasAttribute("value") || updateProgress.value !== value) updateProgress.value = value;
+    setStatusProperty(updateProgress, "ariaLabel", `ComfyUI update progress: ${state.comfyUpdateDoneCount} of ${state.comfyUpdateTotalCount}`);
   } else {
     updateProgress.removeAttribute("value");
-    updateProgress.setAttribute("aria-label", "ComfyUI update in progress");
+    setStatusProperty(updateProgress, "ariaLabel", "ComfyUI update in progress");
   }
   const managerBusy = state.comfyRestartBusy || state.comfyUpdateBusy;
-  update.disabled = managerBusy || !state.apiConnected;
-  update.textContent = state.comfyUpdateBusy && state.comfyUpdateTotalCount > 0
+  setStatusProperty(update, "disabled", managerBusy || !state.apiConnected);
+  setStatusProperty(update, "textContent", state.comfyUpdateBusy && state.comfyUpdateTotalCount > 0
     ? `Updating ${state.comfyUpdateDoneCount}/${state.comfyUpdateTotalCount}`
-    : (state.comfyUpdateBusy ? "Updating…" : "Update ComfyUI");
-  restart.disabled = managerBusy || !state.apiConnected;
-  restart.textContent = state.comfyRestartBusy ? "Restarting…" : "Restart ComfyUI";
+    : (state.comfyUpdateBusy ? "Updating…" : "Update ComfyUI"));
+  setStatusProperty(restart, "disabled", managerBusy || !state.apiConnected);
+  setStatusProperty(restart, "textContent", state.comfyRestartBusy ? "Restarting…" : "Restart ComfyUI");
 }
 
 function renderLlmStatus(status = {}) {
@@ -9355,19 +9517,19 @@ function renderLlmStatus(status = {}) {
   const reachable = status.reachable === true;
   const busy = !isOllama && reachable && status.busy === true;
   state.llmStatusSnapshot = { ...status, provider };
-  control.dataset.provider = provider;
-  heading.textContent = providerName;
+  setStatusProperty(control.dataset, "provider", provider);
+  setStatusProperty(heading, "textContent", providerName);
   const characters = Number(status.generated_characters);
   const generatedTokens = llmGeneratedTokenCount(status);
   const activity = llmActivityLabel(status, thinkingModeEnablesReasoning(selectedLlmThinkingMode()));
-  detail.textContent = status.handoff_error || status.message || (busy
+  setStatusProperty(detail, "textContent", status.handoff_error || status.message || (busy
     ? `${activity}${generatedTokens != null
       ? ` · ${generatedTokens.toLocaleString()} tokens`
       : (Number.isFinite(characters) && characters > 0 ? ` · ${characters.toLocaleString()} characters` : "")}`
-    : (reachable ? "Ready for local requests." : `${providerName} could not be reached.`));
+    : (reachable ? "Ready for local requests." : `${providerName} could not be reached.`)));
   const modelName = typeof status.model === "string" ? status.model.trim() : "";
-  model.textContent = modelName || (reachable ? "Unavailable" : "—");
-  model.title = modelName;
+  setStatusProperty(model, "textContent", modelName || (reachable ? "Unavailable" : "—"));
+  setStatusProperty(model, "title", modelName);
   if (isLlamacpp && reachable && modelName && !state.llamacppProcessBusy) {
     const modelSelect = state.panel?.querySelector("#promptstudio-llamacpp-model");
     const process = status.server_process || {};
@@ -9378,22 +9540,22 @@ function renderLlmStatus(status = {}) {
       backendDiscoveryRequests.set(modelSelect, {});
       state.panel.querySelector("#promptstudio-refresh-llamacpp-models").disabled = false;
       modelSelect.replaceChildren(new Option(modelName, modelName));
-      modelSelect.value = modelName;
-      saveSettings();
+      setStatusProperty(modelSelect, "value", modelName);
+      stageSettings({ editing: false });
     }
   }
-  vision.textContent = status.vision === true ? "Yes" : (status.vision === false ? "No" : (reachable ? "Unknown" : "—"));
-  vision.dataset.state = status.vision === true ? "available" : (status.vision === false ? "unavailable" : "unknown");
-  stop.hidden = isOllama;
-  stopHelp.hidden = isOllama;
-  stop.disabled = !busy || state.koboldAbortBusy;
-  stop.textContent = state.koboldAbortBusy ? "Stopping…" : "Force stop processing";
-  stopHelp.textContent = isLlamacpp
+  setStatusProperty(vision, "textContent", status.vision === true ? "Yes" : (status.vision === false ? "No" : (reachable ? "Unknown" : "—")));
+  setStatusProperty(vision.dataset, "state", status.vision === true ? "available" : (status.vision === false ? "unavailable" : "unknown"));
+  setStatusProperty(stop, "hidden", isOllama);
+  setStatusProperty(stopHelp, "hidden", isOllama);
+  setStatusProperty(stop, "disabled", !busy || state.koboldAbortBusy);
+  setStatusProperty(stop, "textContent", state.koboldAbortBusy ? "Stopping…" : "Force stop processing");
+  setStatusProperty(stopHelp, "textContent", isLlamacpp
     ? "Stops Prompt Studio text streams only. The Llama.cpp server stays loaded."
-    : "Stops LLM processing only. KoboldCpp stays loaded.";
+    : "Stops LLM processing only. KoboldCpp stays loaded.");
   if (processControls && processDetail && processStart && processStop && processRestart) {
-    processControls.hidden = !isLlamacpp;
-    processDetail.hidden = !isLlamacpp;
+    setStatusProperty(processControls, "hidden", !isLlamacpp);
+    setStatusProperty(processDetail, "hidden", !isLlamacpp);
     const process = status.server_process || {};
     const managedRunning = process.managed === true && process.running === true;
     const launcherConfigured = llamacppLauncherConfigured();
@@ -9403,7 +9565,7 @@ function renderLlmStatus(status = {}) {
       process.config_changed === true
       || (activeProfile && selectedProfile && activeProfile.toLowerCase() !== selectedProfile.toLowerCase())
     );
-    processDetail.textContent = state.llamacppProcessBusy
+    setStatusProperty(processDetail, "textContent", state.llamacppProcessBusy
       ? "Applying server action…"
       : state.llamacppPendingProfile
         ? `Waiting for Llama.cpp to be idle · will apply ${state.llamacppPendingProfile}`
@@ -9413,10 +9575,10 @@ function renderLlmStatus(status = {}) {
             ? `Running ${activeProfile} · restart to apply saved edits`
             : `Running ${activeProfile} · restart to apply ${selectedProfile}`)
           : `Managed server running${activeProfile ? ` · ${activeProfile}` : ""}${process.pid ? ` · PID ${process.pid}` : ""}`)
-        : (reachable ? "Server running externally" : (launcherConfigured ? "Managed server stopped" : "Complete Backend settings to enable server controls")));
-    processStart.disabled = state.llamacppProcessBusy || managedRunning || reachable || !launcherConfigured;
-    processStop.disabled = state.llamacppProcessBusy || !managedRunning;
-    processRestart.disabled = state.llamacppProcessBusy || !managedRunning || !launcherConfigured;
+        : (reachable ? "Server running externally" : (launcherConfigured ? "Managed server stopped" : "Complete Backend settings to enable server controls"))));
+    setStatusProperty(processStart, "disabled", state.llamacppProcessBusy || managedRunning || reachable || !launcherConfigured);
+    setStatusProperty(processStop, "disabled", state.llamacppProcessBusy || !managedRunning);
+    setStatusProperty(processRestart, "disabled", state.llamacppProcessBusy || !managedRunning || !launcherConfigured);
   }
   renderSystemStatusSummary();
 }
@@ -9690,7 +9852,8 @@ async function refreshLlmStatus() {
           && !(provider === "llamacpp" && state.llamacppProcessBusy)) {
         renderLlmStatus(data);
         updateActiveLlmOperationProgress(data);
-        if (provider === "llamacpp" && state.llamacppPendingProfile) {
+        if (provider === "llamacpp" && state.llamacppPendingProfile
+            && payload.llamacpp_config_profile === state.llamacppPendingProfile) {
           const process = data.server_process || {};
           if (process.managed === false || process.running === false) state.llamacppPendingProfile = "";
           if (process.managed && process.running && data.reachable && data.busy === false) {
@@ -9807,9 +9970,13 @@ async function controlLlamacppServer(action, { whenIdle = false } = {}) {
     }
     if (["start", "restart"].includes(action) && !data.external && !data.already_running) {
       if (modelSelect) modelSelect.replaceChildren(new Option(data.model || "Waiting for restarted server…", data.model || ""));
+      if (data.model && state.llamacppPreferredProfile === payload.llamacpp_config_profile
+          && llmConnectionPayload().llamacpp_config_profile === payload.llamacpp_config_profile) {
+        commitJsonFields(STORAGE_KEY, {llamacpp_model: data.model});
+      }
       if (state.llamacppPendingProfile === payload.llamacpp_config_profile) state.llamacppPendingProfile = "";
     }
-    saveSettings();
+    stageSettings();
     const appliedRevision = String(data.config_revision || "").slice(0, 8);
     setStatus(data.external
       ? "A Llama.cpp server is already running at the configured endpoint; it remains externally managed."
@@ -9878,14 +10045,16 @@ function openLlamacppConfigBuilder({ createNew = false } = {}) {
         ...result.llm_profile, id: `llamacpp:${result.config_profile}`,
         name: result.config_profile.replace(/\.json$/i, ""),
       }));
+      rememberLlamacppProfile(result.config_profile);
       await loadLlamacppConfigProfiles({ preferred: result.config_profile });
-      profile.value = result.config_profile;
+      if (profile.value !== result.config_profile) return;
       state.llamacppPendingProfile = result.config_profile;
       state.llmStatusRequest = null;
       readSharedHealth.invalidate();
+      if (state.llamacppAutostartEnabled) state.llamacppAutostartEdited = true;
       saveSettings();
-      if (state.llamacppAutostartEnabled) saveLlamacppAutostartPreference();
       refreshLlmStatus();
+      state.llmStatusTimer?.wake();
       setStatus("Llama.cpp config saved. Managed server changes apply when LLM work is idle.", "ready");
     },
   });
@@ -9898,8 +10067,9 @@ function studioPollingScope() {
 }
 function startLlmStatusMonitor() {
   if (state.llmStatusTimer) return;
-  state.llmStatusTimer = studioPollingScope().add(refreshLlmStatus, {interval:KOBOLD_STATUS_POLL_MS,
-    background:() => state.busy || state.consultBusy || Boolean(state.llamacppPendingProfile)});
+  state.llmStatusTimer = monitorProviderHealth(studioPollingScope(), state.panel.querySelector("#promptstudio-kobold-control"),
+    refreshLlmStatus, () => state.busy || state.consultBusy || Boolean(state.llamacppPendingProfile) || state.llmStatusSnapshot?.busy,
+    KOBOLD_STATUS_POLL_MS);
 }
 
 async function requireVisionCapability(connectionPayload = llmConnectionPayload(), signal = null) {
@@ -10219,7 +10389,7 @@ function updateConsultExperimentUi() {
     input.disabled = consultBusy;
     input.placeholder = promptAgentModeEnabled()
       ? (agent ? "Tell the agent what to change in the next iterations…" : "Describe the image for Prompt Agent…")
-      : "Ask your local model… Paste screenshots with Ctrl+V.";
+      : "Ask a question or paste an image…";
   }
 }
 
@@ -10272,6 +10442,7 @@ function startConsultExperiment() {
   saveChats();
   updateConsultExperimentUi();
   setConsultStatus("Prompt experiment started. Studio controls remain read-only.", "ready");
+  closeConsultSubpanels();
   state.panel?.querySelector("#promptstudio-consult-input")?.focus({ preventScroll: true });
 }
 
@@ -10546,6 +10717,8 @@ function createPromptAgentIteration({ validation = false, candidate = null } = {
 }
 
 function finishPromptAgent(status, message = "", chatId = null) {
+  const chat = chatId ? state.chats.find(item => item.id === chatId) : activeChat();
+  if (chat?.consultAgent) chat.consultAgentMode = false;
   updateConsultAgent((agent) => {
     const iteration = promptAgentIteration(agent, agent.currentIterationId);
     if (iteration && !["complete", "error", "stopped"].includes(iteration.status)) {
@@ -11137,6 +11310,7 @@ function exportPromptAgentIterationToNewSession(iterationId) {
   const createAction = state.panel?.querySelector('input[name="promptstudio-generation-action"][value="create"]');
   if (createAction) createAction.checked = true;
   activateChat(chat.id);
+  saveChats();
   setStatus(`Prompt Agent iteration ${iteration.index} exported to a new Studio session. Presets and controls were not changed.`, "ready");
 }
 
@@ -11295,7 +11469,7 @@ function updateConsultAttachmentSummary() {
   if (state.consultSelectedImages.size) {
     parts.push(`${state.consultSelectedImages.size} image${state.consultSelectedImages.size === 1 ? "" : "s"}`);
   }
-  summary.textContent = parts.length ? parts.join(" · ") : "No context attached";
+  summary.textContent = parts.join(" · ");
 }
 
 function renderConsultAttachments() {
@@ -11492,16 +11666,17 @@ function consultAttachedContext(selectedImages) {
 }
 
 function setConsultStatus(text, kind = "") {
-  const status = state.panel?.querySelector("#promptstudio-consult-status");
-  if (!status) return;
-  status.textContent = text;
-  status.title = text;
-  status.dataset.kind = kind;
+  for (const status of state.panel?.querySelectorAll(".promptstudio-consult-status") || []) {
+    status.textContent = text === "Ready" ? "" : text;
+    status.title = text;
+    status.dataset.kind = kind;
+  }
   syncBackgroundActivityIndicator();
 }
 
 function setConsultBusy(busy) {
   state.consultBusy = busy;
+  if (busy) state.llmStatusTimer?.wake();
   if (!busy) {
     state.consultPendingText = "";
     state.panel?.querySelector("[data-consult-pending]")?.closest(".promptstudio-consult-message")?.remove();
@@ -11509,15 +11684,15 @@ function setConsultBusy(busy) {
   queueMicrotask(syncBackgroundActivityIndicator);
   state.panel?.querySelectorAll(".promptstudio-consult button, .promptstudio-consult input, .promptstudio-consult select, .promptstudio-consult textarea")
     .forEach((control) => {
-      if (control.id === "promptstudio-consult-close" || control.dataset.agentControl === "true") return;
+      if (control.id === "promptstudio-consult-close" || control.id === "promptstudio-consult-back" || control.dataset.agentControl === "true") return;
       control.disabled = busy;
     });
   if (!busy) renderConsultAttachments();
   updateConsultExperimentUi();
 }
 
-function consultRequestMessages(messages) {
-  const experimentId = activeConsultExperiment()?.id || "";
+function consultRequestMessages(messages, chat) {
+  const experimentId = activeConsultExperiment(chat)?.id || "";
   const scopedMessages = messages.filter((message) => (
     !message.requestFailed && (
       experimentId
@@ -11525,9 +11700,12 @@ function consultRequestMessages(messages) {
         : !String(message.experimentId || "")
     )
   ));
-  const bounded = scopedMessages.slice(-60);
+  const background = experimentId ? [] : promptAgentHistory(activeConsultAgent(chat), {
+    includeImages: state.consultVisionAvailable === true,
+  });
+  const bounded = scopedMessages.slice(-(60 - background.length));
   while (bounded.length && bounded[0].role === "assistant") bounded.shift();
-  const selected = bounded.map((message) => ({
+  const selected = [...background, ...bounded].map((message) => ({
     role: message.role,
     text: message.text,
     context: message.context ? { ...message.context } : message.context,
@@ -11550,7 +11728,7 @@ function consultRequestMessages(messages) {
 }
 
 function collectConsultGenerationSettings() {
-  return llmProfileGenerationSettings();
+  return llmProfileGenerationSettings(state.panel?.querySelector("#promptstudio-consult-thinking")?.value);
 }
 
 function selectedConsultVariant(message) {
@@ -12082,7 +12260,7 @@ function renderConsultHistory({ forceEnd = false } = {}) {
     addRow("empty", "empty", () => {
     const empty = document.createElement("div");
     empty.className = "promptstudio-consult-empty";
-    empty.innerHTML = "<strong>Talk with your local model</strong><span>Ask a general question, or attach prompts, settings, generated results, and reference images for comparison.</span>";
+    empty.textContent = "Ask about a prompt, or attach an image for feedback.";
     return empty;
     });
   }
@@ -12137,6 +12315,9 @@ function renderConsultHistory({ forceEnd = false } = {}) {
     if (message.role === "assistant" && messageIndex === messages.length - 1 && responseMatchesScope) {
       const variants = message.variants || [];
       const selectedIndex = Math.max(0, Math.min(message.variantIndex || 0, variants.length - 1));
+      if (variants.length <= 1 && bubble.childElementCount === 1) {
+        bubble.classList.add("promptstudio-consult-inline-actions");
+      }
       const controls = document.createElement("div");
       controls.className = "promptstudio-consult-response-controls";
 
@@ -12151,6 +12332,7 @@ function renderConsultHistory({ forceEnd = false } = {}) {
         previous.addEventListener("click", () => selectConsultResponse(message.id, selectedIndex - 1));
         controls.appendChild(previous);
       } else {
+        // Keep the forward action in the same DOM slot as the selected variant changes.
         controls.appendChild(document.createElement("span"));
       }
 
@@ -12166,7 +12348,9 @@ function renderConsultHistory({ forceEnd = false } = {}) {
       const nextLabel = hasNewer ? "Show next answer" : (message.requestFailed ? "Retry request" : "Regenerate answer");
       next.setAttribute("aria-label", nextLabel);
       next.title = nextLabel;
-      next.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg>';
+      next.innerHTML = hasNewer
+        ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg>'
+        : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v5h-5M20 10a8 8 0 1 0 0 5"/></svg>';
       next.disabled = consultBusy;
       next.addEventListener("click", () => {
         if (hasNewer) selectConsultResponse(message.id, selectedIndex + 1);
@@ -12238,17 +12422,17 @@ function consultChatBusy(chat = activeChat()) {
   return Boolean(chat?.consultPendingJob) || state.consultBusy;
 }
 
-function consultRequestPayload(messages, jobId, experimentMode) {
+function consultRequestPayload(messages, jobId, experimentMode, chat = activeChat()) {
   return {
     ...llmConnectionPayload(),
     ...collectConsultGenerationSettings(),
     async: true,
     job_id: jobId,
-    origin: {chat_id:state.chats.find(chat => chat.consultPendingJob?.job_id === jobId || chat.consultMessages === messages)?.id || state.activeChatId,
+    origin: {chat_id:chat?.id || "",
       message_id:messages.at(-1)?.id || ""},
     experiment_mode: experimentMode,
     help_context: {...currentStudioHelpContext(), surface: "consultation"},
-    messages: consultRequestMessages(messages),
+    messages: consultRequestMessages(messages, chat),
   };
 }
 
@@ -12304,8 +12488,8 @@ async function requestConsultResponse(pending, chatId) {
       data = await pollConsultJob(data.job_id, chatId);
       if (data === null) continue;
     }
-    const answer = String(data.message || "").trim();
-    if (!answer) throw new Error("The local language model returned an empty response.");
+    const answer = consultAnswerText(data.message);
+    if (!answer) throw new Error("The local language model returned no final answer.");
     return {
       ...(Array.isArray(data.help_documents) && data.allow_experiment_proposal !== true ? {text: answer, proposal: null}
         : parseConsultExperimentAnswer(answer, pending.experiment_mode === true)),
@@ -12370,13 +12554,20 @@ async function pollConsultJob(jobId, chatId) {
   }
 }
 
+function hasConsultJobReply(chat, pending) {
+  return chat.consultMessages.some(message => pending.kind === "regenerate"
+    ? message.id === pending.message_id && message.variants?.some(variant => variant.id === pending.job_id)
+    : message.id === pending.job_id);
+}
+
 function appendConsultJobFailure(chat, pending, failure) {
+  if (hasConsultJobReply(chat, pending)) return;
   const failedAt = Date.now();
   if (pending.kind === "regenerate") {
     const message = chat.consultMessages.find((item) => item.id === pending.message_id);
     if (!message) return;
     message.variants.push({
-      id: makeId(), text: `Consultation request failed: ${failure}`,
+      id: pending.job_id, text: `Consultation request failed: ${failure}`,
       proposal: null, generation: null, requestFailed: true, createdAt: failedAt,
     });
     message.variantIndex = message.variants.length - 1;
@@ -12388,19 +12579,21 @@ function appendConsultJobFailure(chat, pending, failure) {
     return;
   }
   chat.consultMessages.push(normalizeConsultMessage({
-    id: makeId(), role: "assistant", text: `Consultation request failed: ${failure}`,
+    id: pending.job_id, role: "assistant", text: `Consultation request failed: ${failure}`,
     requestFailed: true, experimentId: pending.experiment_id || "",
     createdAt: failedAt, updatedAt: failedAt,
   }));
 }
 
 function applyConsultJobResult(chat, pending, answer) {
+  // Every browser observing this server job must persist the same reply identity.
+  if (hasConsultJobReply(chat, pending)) return;
   const answeredAt = Date.now();
   if (pending.kind === "regenerate") {
     const message = chat.consultMessages.find((item) => item.id === pending.message_id);
     if (!message) return;
     message.variants.push({
-      id: makeId(), text: answer.text, proposal: answer.proposal,
+      id: pending.job_id, text: answer.text, proposal: answer.proposal,
       generation: null, requestFailed: false, createdAt: answeredAt,
     });
     message.variantIndex = message.variants.length - 1;
@@ -12412,7 +12605,7 @@ function applyConsultJobResult(chat, pending, answer) {
     updateActiveConsultExperiment(message, chat);
   } else {
     const assistantMessage = normalizeConsultMessage({
-      id: makeId(), role: "assistant", text: answer.text, proposal: answer.proposal,
+      id: pending.job_id, role: "assistant", text: answer.text, proposal: answer.proposal,
       experimentId: pending.experiment_id || "", createdAt: answeredAt, updatedAt: answeredAt,
     });
     chat.consultMessages.push(assistantMessage);
@@ -12446,6 +12639,7 @@ function runConsultChatJob(chatId) {
         saveChats({ immediate: true });
       }
       state.consultJobs.delete(chatId);
+      if (current?.consultPendingJob?.job_id) runConsultChatJob(chatId);
       renderChatList();
       if (chatId === state.activeChatId) {
         renderConsultHistory();
@@ -12468,9 +12662,9 @@ async function cancelConsultChatJob(chatId) {
   const cancelledAt = Date.now();
   if (pending.kind === "regenerate") {
     const message = chat.consultMessages.find((item) => item.id === pending.message_id);
-    if (message) {
+    if (message && !hasConsultJobReply(chat, pending)) {
       message.variants.push({
-        id: makeId(), text: "Cancelled.", proposal: null, generation: null,
+        id: pending.job_id, text: "Cancelled.", proposal: null, generation: null,
         requestFailed: true, createdAt: cancelledAt,
       });
       message.variantIndex = message.variants.length - 1;
@@ -12478,9 +12672,9 @@ async function cancelConsultChatJob(chatId) {
       message.requestFailed = true;
       message.updatedAt = cancelledAt;
     }
-  } else {
+  } else if (!hasConsultJobReply(chat, pending)) {
     chat.consultMessages.push(normalizeConsultMessage({
-      id: makeId(), role: "assistant", text: "Cancelled.", requestFailed: true,
+      id: pending.job_id, role: "assistant", text: "Cancelled.", requestFailed: true,
       experimentId: pending.experiment_id || "", createdAt: cancelledAt, updatedAt: cancelledAt,
     }));
   }
@@ -12516,11 +12710,12 @@ function regenerateConsultResponse(messageId) {
   chat.consultPendingJob = {
     job_id: jobId, kind: "regenerate", message_id: message.id,
     experiment_mode: experimentMode, experiment_id: activeConsultExperiment(chat)?.id || "",
-    progress: `${llmActivityLabel({}, thinkingModeEnablesReasoning(selectedLlmThinkingMode()))}…`, created_at: Date.now(),
+    created_at: Date.now(),
   };
   chat.consultPendingJob.request = consultRequestPayload(
-    chat.consultMessages.slice(0, messageIndex), jobId, experimentMode,
+    chat.consultMessages.slice(0, messageIndex), jobId, experimentMode, chat,
   );
+  chat.consultPendingJob.progress = `${llmActivityLabel({}, thinkingModeEnablesReasoning(chat.consultPendingJob.request.thinking_mode))}…`;
   chat.updatedAt = Date.now();
   saveChats({ immediate: true });
   runConsultChatJob(chat.id);
@@ -12538,6 +12733,7 @@ function sendConsultMessage() {
     }
     return agent ? continueConsultAgent() : startConsultAgent();
   }
+  saveSettings();
   const messageText = input.value.trim();
   const selectedImages = [...state.consultSelectedImages.values()].slice(0, 4);
   const experimentImage = consultExperimentLatestImage(chat);
@@ -12569,14 +12765,15 @@ function sendConsultMessage() {
   const experimentMode = Boolean(activeConsultExperiment(chat));
   chat.consultPendingJob = {
     job_id: jobId, kind: "send", experiment_mode: experimentMode, experiment_id: experimentId,
-    progress: `${llmActivityLabel({}, thinkingModeEnablesReasoning(selectedLlmThinkingMode()))}…`, created_at: now,
+    created_at: now,
   };
-  chat.consultPendingJob.request = consultRequestPayload(chat.consultMessages, jobId, experimentMode);
+  chat.consultPendingJob.request = consultRequestPayload(chat.consultMessages, jobId, experimentMode, chat);
+  chat.consultPendingJob.progress = `${llmActivityLabel({}, thinkingModeEnablesReasoning(chat.consultPendingJob.request.thinking_mode))}…`;
   chat.updatedAt = now;
   input.value = "";
   state.consultSelectedImages.clear();
   state.consultUploadedImages = [];
-  state.panel.querySelectorAll(".promptstudio-consult-context-options input").forEach((control) => {
+  state.panel.querySelectorAll(".promptstudio-consult-context-grid input").forEach((control) => {
     control.checked = false;
   });
   saveChats({ immediate: true });
@@ -13320,6 +13517,7 @@ async function handleStudioTurn() {
   }
   if (state.studioTurnBusyChatIds.has(chat.id)) return;
   state.studioTurnBusyChatIds.add(chat.id);
+  saveSettings();
   // Acknowledge the send before waiting for the router's LLM response.
   // Routes enrich this same message instead of appending a second copy.
   const messageId = makeId();
@@ -13508,6 +13706,7 @@ async function prepareQwenReferenceEdit({revisionOverride = null, userTextOverri
   const text = repeat ? "" : String(revisionOverride ?? userTextOverride ?? input.value).trim();
   const settings = structuredClone(queueSettingsOverride || (text ? captureGenerationQueueSettings("edit", chat) : captureRepeatQueueSettings("edit", chat)));
   if (!settings.sourceImage) return setStatus("Select an image to edit.", "warning");
+  if (!queueSettingsOverride) saveSettings();
   const previous = [chat.pendingGeneration, chat.lastGeneration].find(saved =>
     ["qwen_image_2_1", "workflow"].includes(saved?.editPromptModel) && saved.workflowProfileId === settings.workflowProfileId
     && (saved.referenceContractKey || "") === (settings.referenceContractKey || "")
@@ -13637,6 +13836,9 @@ async function reviseAndMaybeGenerate({
   if (!chat) return;
   const input = state.panel.querySelector("#promptstudio-revision");
   let revision = revisionOverride == null ? input.value.trim() : String(revisionOverride).trim();
+  try { await refreshChangedPromptSettings(); }
+  catch (error) { return setStatus(error.message, "error"); }
+  if (activeChat()?.id !== chat.id) return;
   const restored = chat.pendingGeneration;
   if (!revision && !controlsOnly && !regenerateFinal && !state.mainPastedImage
       && (forceGenerate || state.panel.querySelector("#promptstudio-auto-generate")?.checked !== false)
@@ -13683,7 +13885,7 @@ async function reviseAndMaybeGenerate({
     input.value = "";
     updateComposeMode();
   }
-  saveSettings();
+  if (!queueSettingsOverride) saveSettings();
   const previousMainPrompt = chat.mainPrompt;
   const previousFinalPrompt = chat.finalPrompt;
   const requestedControlsFingerprint = controlsFingerprint();
@@ -13817,7 +14019,7 @@ async function reviseAndMaybeGenerate({
           operationSignal,
         );
       finalPrompt = await requestTrackedRevision(
-          payloadFor(revision, "revise", previousFinalPrompt, previousFinalPrompt),
+          {...payloadFor(revision, "revise", previousFinalPrompt, previousFinalPrompt), revised_main_prompt: mainPrompt},
           "Final-prompt revision",
           llmWarnings,
           operationSignal,
@@ -13926,6 +14128,12 @@ async function reviseAndMaybeGenerate({
 }
 
 async function createNewFromCurrentPrompt({ applyControls = true, generationAction = selectedAction() } = {}) {
+  if (applyControls && useLlmAmplification()) {
+    const chatId = activeChat()?.id;
+    try { await refreshChangedPromptSettings(); }
+    catch (error) { return setStatus(error.message, "error"); }
+    if (activeChat()?.id !== chatId) return;
+  }
   const restored = activeChat()?.pendingGeneration;
   if (restored?.action === "upscale" && restored.generationSnapshot
       && restored.replayFingerprint === generationUiFingerprint()) generationAction = "upscale";
@@ -14096,6 +14304,7 @@ async function queueBackgroundReroll(generationAction = selectedAction()) {
     return setStatus("There is no image in this conversation to edit.", "warning");
   }
 
+  saveSettings();
   commitPromptEditorVersion();
   const previousMainPrompt = chat.mainPrompt;
   const previousFinalPrompt = chat.finalPrompt;
@@ -14316,7 +14525,8 @@ async function interrupt() {
 function buildPanel() {
   state.llmProfiles = loadLlmProfiles();
   const settings = getSettings();
-  const consultSettings = getConsultSettings();
+  state.llamacppPreferredProfile = settings.llamacpp_config_profile;
+  if (settings.llm_provider === "llamacpp") state.llamacppPendingProfile = state.llamacppPreferredProfile;
   const panel = document.createElement("section");
   panel.id = "promptstudio-prompt-studio";
   panel.hidden = true;
@@ -14332,6 +14542,7 @@ function buildPanel() {
           <div><span>Prompt Studio</span><strong>Sessions</strong></div>
           <button id="promptstudio-close-chats" class="promptstudio-mobile-drawer-close" type="button" aria-label="Close chats">Close</button>
         </div>
+        <button id="promptstudio-save-changes" type="button">Save changes</button>
         <button id="promptstudio-new-chat" type="button">New chat</button>
       </div>
       <div id="promptstudio-chat-list" class="promptstudio-chat-list"></div>
@@ -14666,10 +14877,10 @@ function buildPanel() {
               </section>
             </div>
             <label class="promptstudio-studio-setting promptstudio-image-scale-control">
-              <span class="promptstudio-studio-setting-copy"><strong>Image scale</strong><small>Scale generated images in chat. Full-size preview is unchanged.</small></span>
+              <span class="promptstudio-studio-setting-copy"><strong>Image scale</strong><small>Set the image thumbnail size for all chats in this browser.</small></span>
               <span class="promptstudio-image-scale-field">
                 <output id="promptstudio-image-scale-value" for="promptstudio-image-scale">100%</output>
-                <input id="promptstudio-image-scale" type="range" min="10" max="100" step="5" value="${settings.image_scale}" />
+                <input id="promptstudio-image-scale" type="range" min="10" max="100" step="5" />
               </span>
             </label>
             <label class="promptstudio-studio-setting promptstudio-studio-setting-toggle">
@@ -14719,7 +14930,7 @@ function buildPanel() {
           </header>
           <div class="promptstudio-mutation-launchers">
             <button type="button" data-mutation-category="forbidden_words">
-              <span><strong>Forbidden words</strong><small>Replace words and phrases verbatim or guide LLM rephrasing.</small></span>
+              <span><strong>Forbidden words</strong><small>Apply vocabulary rules to Main and verbatim replacements to layout text.</small></span>
               <span class="promptstudio-mutation-launcher-meta"><output data-mutation-count="forbidden_words">Load to view</output><b>Manage ›</b></span>
             </button>
             <button type="button" data-mutation-category="protected_words">
@@ -14848,13 +15059,12 @@ function buildPanel() {
         </form>
       </div>
     </div>
+    <div class="promptstudio-consult-space">
     <section id="promptstudio-consult" class="promptstudio-consult" aria-labelledby="promptstudio-consult-title" hidden>
       <header class="promptstudio-consult-header">
-        <div>
-          <strong id="promptstudio-consult-title">Local model chat</strong>
-          <span>Discuss prompts, settings, and images. History stays until you delete it.</span>
-        </div>
+        <strong id="promptstudio-consult-title">Consult</strong>
         <div class="promptstudio-consult-header-actions">
+          <button id="promptstudio-consult-toggle-generation-settings" type="button" aria-controls="promptstudio-consult-generation-settings" aria-expanded="false">Model settings</button>
           <button id="promptstudio-consult-clear" type="button">Clear</button>
           <button id="promptstudio-consult-close" type="button" title="Close chat" aria-label="Close chat">×</button>
         </div>
@@ -14864,39 +15074,30 @@ function buildPanel() {
         <button id="promptstudio-consult-end-experiment" type="button">End</button>
       </div>
       <div id="promptstudio-consult-history" class="promptstudio-consult-history"></div>
+      <aside id="promptstudio-consult-tools" class="promptstudio-consult-tools" aria-labelledby="promptstudio-consult-tools-title" hidden>
+        <header>
+          <strong id="promptstudio-consult-tools-title">Attach context</strong>
+          <button type="button" id="promptstudio-consult-back">Back to chat</button>
+        </header>
       <section id="promptstudio-consult-attachments" class="promptstudio-consult-attachments" hidden>
         <div class="promptstudio-consult-context-options">
-          <div class="promptstudio-consult-section-heading">
-            <div><strong>Studio context</strong><span>Include a snapshot with your next message</span></div>
+          <strong>Attach to next message</strong>
+          <div class="promptstudio-consult-context-grid">
+            <label><input id="promptstudio-consult-attach-main" type="checkbox" /> Main prompt</label>
+            <label><input id="promptstudio-consult-attach-final" type="checkbox" /> Final prompt</label>
+            <label><input id="promptstudio-consult-attach-settings" type="checkbox" /> Generation settings</label>
+          </div>
+          <details class="promptstudio-consult-mode-options">
+            <summary>Experiment and agent options</summary>
             <div class="promptstudio-consult-mode-actions">
               <button id="promptstudio-consult-start-experiment" type="button">Start prompt experiment</button>
               <label class="promptstudio-agent-rounds" title="Maximum autonomous prompt iterations before stopping">
                 <span>Rounds</span>
                 <input id="promptstudio-agent-max-iterations" type="number" min="1" max="${PROMPT_AGENT_MAX_ITERATIONS}" step="1" value="${PROMPT_AGENT_DEFAULT_MAX_ITERATIONS}" />
               </label>
-              <label title="Adds a labeled reference-pixel comparison call per judged candidate; requires a selected reference."><input id="promptstudio-agent-reference-comparison" type="checkbox" /> Compare reference pixels (+1 judge call)</label>
+              <label><input id="promptstudio-agent-reference-comparison" type="checkbox" /> Compare reference pixels (+1 judge call)</label>
             </div>
-          </div>
-          <div class="promptstudio-consult-context-grid">
-            <label class="promptstudio-consult-context-card">
-              <input id="promptstudio-consult-attach-main" type="checkbox" />
-              <span class="promptstudio-consult-context-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4h10M7 9h10M7 14h7M5 20h14V2H5v18Z" /></svg></span>
-              <span class="promptstudio-consult-context-copy"><strong>Main prompt</strong><small>Original scene intent</small></span>
-              <span class="promptstudio-consult-context-check" aria-hidden="true">✓</span>
-            </label>
-            <label class="promptstudio-consult-context-card">
-              <input id="promptstudio-consult-attach-final" type="checkbox" />
-              <span class="promptstudio-consult-context-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m6 13 3 3 9-10M5 20h14V2H5v18Z" /></svg></span>
-              <span class="promptstudio-consult-context-copy"><strong>Final prompt</strong><small>Exact rendered prompt</small></span>
-              <span class="promptstudio-consult-context-check" aria-hidden="true">✓</span>
-            </label>
-            <label class="promptstudio-consult-context-card">
-              <input id="promptstudio-consult-attach-settings" type="checkbox" />
-              <span class="promptstudio-consult-context-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6" /></svg></span>
-              <span class="promptstudio-consult-context-copy"><strong>Generation settings</strong><small>Preset text, workflow and model</small></span>
-              <span class="promptstudio-consult-context-check" aria-hidden="true">✓</span>
-            </label>
-          </div>
+          </details>
         </div>
         <div class="promptstudio-consult-image-picker">
           <div class="promptstudio-consult-image-picker-heading">
@@ -14906,47 +15107,36 @@ function buildPanel() {
             <div id="promptstudio-consult-image-list" class="promptstudio-consult-image-list"></div>
             <button id="promptstudio-consult-upload" class="promptstudio-consult-upload-target" type="button" aria-label="Upload or drop a reference image">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 13v6h14v-6" /></svg>
-              <strong>Drop reference</strong>
-              <span>or click to browse</span>
+              <strong>Add image</strong>
             </button>
           </div>
         </div>
       </section>
       <section id="promptstudio-consult-generation-settings" class="promptstudio-consult-generation-settings" hidden>
-        <div class="promptstudio-consult-section-heading">
-          <strong>Generation settings</strong>
-          <span>Shared by model chat, prompt rewriting, and Prompt Agent</span>
-        </div>
         <div class="promptstudio-consult-profile-card">
           <span><strong id="promptstudio-consult-profile-name">Default</strong><small id="promptstudio-consult-profile-summary">Temperature 0.7 · top p 0.9</small></span>
-          <button id="promptstudio-consult-edit-llm-profile" type="button">Edit profile</button>
         </div>
-        <select id="promptstudio-consult-thinking" aria-hidden="true" hidden><option value="${consultSettings.thinking_mode}">${consultSettings.thinking_mode}</option></select>
-        <input id="promptstudio-consult-max-tokens" type="hidden" value="${consultSettings.max_response_tokens}" />
-        <input id="promptstudio-consult-temperature" type="hidden" value="${consultSettings.temperature}" />
-        <input id="promptstudio-consult-top-p" type="hidden" value="${consultSettings.top_p}" />
-        <input id="promptstudio-consult-top-k" type="hidden" value="${consultSettings.top_k}" />
-        <input id="promptstudio-consult-min-p" type="hidden" value="${consultSettings.min_p}" />
-        <input id="promptstudio-consult-presence-penalty" type="hidden" value="${consultSettings.presence_penalty}" />
-        <input id="promptstudio-consult-rep-pen" type="hidden" value="${consultSettings.rep_pen}" />
-        <input id="promptstudio-consult-rep-pen-range" type="hidden" value="${consultSettings.rep_pen_range}" />
-        <input id="promptstudio-consult-seed" type="hidden" value="${consultSettings.sampler_seed}" />
+        <label for="promptstudio-consult-thinking">Thinking mode</label>
+        <select id="promptstudio-consult-thinking" aria-describedby="promptstudio-consult-thinking-help"></select>
+        <small id="promptstudio-consult-thinking-help">Applies until you close Consult.</small>
       </section>
+        <span class="promptstudio-consult-status promptstudio-consult-tools-status" role="status" aria-live="polite"></span>
+      </aside>
       <footer class="promptstudio-consult-compose">
         <div class="promptstudio-consult-compose-tools">
           <button id="promptstudio-consult-toggle-agent" type="button" aria-pressed="false" title="Send the composer text as a Prompt Agent goal or follow-up correction">Prompt agent</button>
-          <button id="promptstudio-consult-toggle-attachments" type="button" aria-expanded="false">Attach context</button>
-          <button id="promptstudio-consult-toggle-generation-settings" type="button" aria-expanded="false">Gen settings</button>
-          <span id="promptstudio-consult-attachment-summary">No context attached</span>
-          <span id="promptstudio-consult-status" class="promptstudio-consult-status" role="status" aria-live="polite">Ready</span>
+          <button id="promptstudio-consult-toggle-attachments" type="button" aria-controls="promptstudio-consult-attachments" aria-expanded="false">Attach context</button>
+          <span id="promptstudio-consult-attachment-summary"></span>
+          <span id="promptstudio-consult-status" class="promptstudio-consult-status" role="status" aria-live="polite"></span>
         </div>
         <div class="promptstudio-consult-input-row">
-          <textarea id="promptstudio-consult-input" rows="3" aria-label="Local model message" placeholder="Ask your local model… Paste screenshots with Ctrl+V."></textarea>
+          <textarea id="promptstudio-consult-input" rows="1" aria-label="Local model message" placeholder="Ask a question or paste an image…"></textarea>
           <button id="promptstudio-consult-send" class="promptstudio-primary" type="button">Send</button>
         </div>
       </footer>
       <input id="promptstudio-consult-file" type="file" accept="image/*" hidden />
     </section>
+    </div>
     <div id="promptstudio-lightbox" class="promptstudio-lightbox" role="dialog" aria-label="Image preview" tabindex="-1" hidden>
       <img id="promptstudio-lightbox-image" alt="" />
       <div class="promptstudio-lightbox-actions">
@@ -15017,6 +15207,19 @@ function buildPanel() {
     </div>`;
   document.body.appendChild(panel);
   state.panel = panel;
+  // Capture the pre-edit values once. Job completions can then save their
+  // messages while a newer prompt is still being typed.
+  panel.addEventListener("input", event => {
+    if (event.target.closest(".promptstudio-settings, .promptstudio-toggles, #promptstudio-studio-settings, .promptstudio-resolution-details")) {
+      stageChatFields(activeChat(), ["studioSettings"]);
+    }
+    if (event.target.matches("#promptstudio-main-prompt, #promptstudio-current-prompt")
+        || (event.target.id === "promptstudio-revision" && !useLlmAmplification())) {
+      stageChatFields(activeChat(), ["mainPrompt", "currentPrompt", "finalPrompt", "renderedMainPrompt", "renderedFinalPrompt",
+        "mainPromptDirty", "finalPromptManuallyEdited", "intentProvenance", "initialized", "controlsFingerprint",
+        "pendingGeneration", "versions", "versionIndex"]);
+    }
+  }, true);
   installSidebarGroupReordering(panel);
   DISCONNECTED_ALLOWED_CONTROL_IDS.forEach((id) => {
     panel.querySelector(`#${id}`)?.setAttribute("data-promptstudio-allow-disconnected", "true");
@@ -15030,8 +15233,15 @@ function buildPanel() {
     const remaining = chatList.scrollHeight - chatList.clientHeight - chatList.scrollTop;
     if (remaining <= 160) loadOlderChats();
   }, { passive: true });
+  let lastHistoryTop = 0;
+  let lastHistoryChat;
   history.addEventListener("scroll", () => {
     state.historyWasNearEnd = historyIsNearEnd(history);
+    if (history.scrollTop < lastHistoryTop && history.scrollTop <= 120 && lastHistoryChat === state.activeChatId) {
+      history.querySelector("button.promptstudio-chat-load-older")?.click();
+    }
+    lastHistoryTop = history.scrollTop;
+    lastHistoryChat = state.activeChatId;
   }, { passive: true });
   consultHistory.addEventListener("scroll", () => {
     state.consultHistoryWasNearEnd = historyIsNearEnd(consultHistory);
@@ -15047,7 +15257,8 @@ function buildPanel() {
     panel, activeChat, findChat: id => state.chats.find(chat => chat.id === id), selectedAction,
     selectedProfile: () => selectedWorkflowProfile(selectedAction()),
     upload: uploadPromptStudioImage, imageUrl: imageReferenceUrl,
-    changed: (chat, { continuous } = {}) => { chat.updatedAt = Date.now(); saveChats({ immediate: !continuous }); },
+    beforeChange: chat => stageChatFields(chat, ["qwenEditReferences", "workflowReferences", "editReferenceImage"]),
+    changed: chat => { chat.updatedAt = Date.now(); },
     refresh: updateComposeMode, report: setStatus,
     clearChatDropState: () => {
       state.dragDepth = 0;
@@ -15060,7 +15271,8 @@ function buildPanel() {
     activeChat, findChat: id => state.chats.find(chat => chat.id === id),
     selectedProfile: () => workflowProfileById(panel.querySelector("#promptstudio-upscale-dialog")?._upscaleRequest?.workflowProfileId),
     upload: uploadPromptStudioImage, imageUrl: imageReferenceUrl,
-    changed: (chat, { continuous } = {}) => {chat.updatedAt = Date.now(); saveChats({immediate: !continuous});}, report: setStatus,
+    beforeChange: chat => stageChatFields(chat, ["qwenEditReferences", "workflowReferences", "editReferenceImage"]),
+    changed: chat => { chat.updatedAt = Date.now(); }, report: setStatus,
     refresh: () => {panel.querySelector('#promptstudio-upscale-form button[type="submit"]').disabled = upscaleReferenceController?.uploading(state.activeChatId) || false;},
   });
   const imageImport = panel.querySelector("#promptstudio-image-import");
@@ -15166,7 +15378,10 @@ function buildPanel() {
   panel.querySelector("#promptstudio-run-setup").addEventListener("click", () => imageSetupWizard().open().catch(error => setStatus(error.message, "error")));
   panel.querySelector("#promptstudio-history-storage").addEventListener("click", () => openHistoryStorage({
     ownerDocument: panel.ownerDocument, endpoint: "/promptstudio/prompt-studio/chats/storage",
-    fetchApi: (...args) => api.fetchApi(...args), beforeOpen: flushChatStore,
+    fetchApi: (...args) => api.fetchApi(...args), beforeOpen: async () => {
+      await state.chatSaveChain;
+      if (!state.chatStoreLoaded || state.chatPersistenceBlocked) throw new Error("Resolve the history loading error first.");
+    },
     onRestored: async () => { await loadChats(); setupChatSync(); },
   }).catch(error => setStatus(error.message, "error")));
   panel.querySelector("#promptstudio-setup-activity").addEventListener("click", () => imageSetupWizard().open().catch(error => setStatus(error.message, "error")));
@@ -15179,7 +15394,7 @@ function buildPanel() {
     renderLlmThinkingModeOptions(selectedLlmProfile().thinking_mode);
     syncLlmProfileControls();
     syncLlmProviderControls();
-    saveSettings();
+    stageSettings();
     markControlsChanged();
   });
   panel.querySelector("#promptstudio-add-llm-profile").addEventListener("click", (event) => {
@@ -15187,14 +15402,6 @@ function buildPanel() {
   });
   panel.querySelector("#promptstudio-edit-llm-profile").addEventListener("click", (event) => {
     openLlmProfileEditor(event.currentTarget);
-  });
-  panel.querySelector("#promptstudio-consult-edit-llm-profile").addEventListener("click", (event) => {
-    toggleStudioSettings(true);
-    if (selectedLlmProvider() === "llamacpp") {
-      openLlamacppConfigBuilder();
-    } else {
-      openLlmProfileEditor(event.currentTarget);
-    }
   });
   panel.querySelector("#promptstudio-llm-profile-editor form").addEventListener("submit", submitLlmProfileEditor);
   panel.querySelector("#promptstudio-llm-profile-editor-close").addEventListener("click", () => closeLlmProfileEditor());
@@ -15257,6 +15464,7 @@ function buildPanel() {
     }
   });
   panel.querySelector("#promptstudio-consult-close").addEventListener("click", () => toggleConsult(false));
+  panel.querySelector("#promptstudio-consult-back").addEventListener("click", () => closeConsultSubpanels({restoreFocus: true}));
   panel.querySelector("#promptstudio-consult-clear").addEventListener("click", clearConsultHistory);
   panel.querySelector("#promptstudio-consult-start-experiment").addEventListener("click", startConsultExperiment);
   panel.querySelector("#promptstudio-consult-toggle-agent").addEventListener("click", toggleConsultAgentMode);
@@ -15267,11 +15475,10 @@ function buildPanel() {
   panel.querySelector("#promptstudio-consult-toggle-generation-settings").addEventListener("click", () => {
     toggleConsultSubpanel("generation");
   });
-  panel.querySelectorAll(".promptstudio-consult-context-options input").forEach((control) => {
+  panel.querySelectorAll(".promptstudio-consult-context-grid input").forEach((control) => {
     control.addEventListener("change", updateConsultAttachmentSummary);
   });
-  [...panel.querySelectorAll(".promptstudio-consult-generation-settings input, .promptstudio-consult-generation-settings select")]
-    .forEach((control) => control.addEventListener("change", saveConsultSettings));
+  panel.querySelector("#promptstudio-consult-thinking").addEventListener("change", syncConsultThinkingControl);
   const consultUpload = panel.querySelector("#promptstudio-consult-upload");
   consultUpload.addEventListener("click", () => {
     if (state.consultVisionAvailable === false) {
@@ -15386,6 +15593,12 @@ function buildPanel() {
     closeGenerationFailureDialog({ restoreFocus: false });
     retry();
   });
+  panel.querySelector("#promptstudio-save-changes").addEventListener("click", async () => {
+    commitPromptEditorVersion();
+    saveSettings();
+    await saveChats({ immediate: true });
+    if (state.chatStoreLoaded && !state.chatSaveError) setStatus("Changes saved.", "ready");
+  });
   panel.querySelector("#promptstudio-new-chat").addEventListener("click", createChat);
   panel.querySelector("#promptstudio-kobold-stop").addEventListener("click", stopLlmGeneration);
   panel.querySelector("#promptstudio-llamacpp-start").addEventListener("click", () => controlLlamacppServer("start"));
@@ -15430,14 +15643,14 @@ function buildPanel() {
   });
   panel.querySelector("#promptstudio-llm-provider").addEventListener("change", handleLlmProviderChange);
   panel.querySelector("#promptstudio-keep-models-loaded").addEventListener("change", () => {
-    saveSettings();
-    if (selectedLlmProvider() === "llamacpp" && state.llamacppAutostartEnabled) saveLlamacppAutostartPreference();
+    stageSettings();
+    if (selectedLlmProvider() === "llamacpp" && state.llamacppAutostartEnabled) state.llamacppAutostartEdited = true;
     updateLlmHandoffStatus();
     refreshLlmStatus();
   });
   panel.querySelector("#promptstudio-refresh-ollama-models").addEventListener("click", () => loadOllamaModels({ announce: true }));
   panel.querySelector("#promptstudio-ollama-url").addEventListener("change", () => {
-    saveSettings();
+    stageSettings();
     if (selectedLlmProvider() === "ollama") loadOllamaModels({ announce: true });
     refreshLlmStatus();
     if (!panel.querySelector("#promptstudio-consult").hidden) refreshConsultVisionCapability();
@@ -15476,7 +15689,7 @@ function buildPanel() {
     });
   });
   panel.querySelectorAll('input[name="promptstudio-edit-prompt-mode"]').forEach((control) => {
-    control.addEventListener("change", () => syncActiveChat());
+    control.addEventListener("change", () => setEditPromptMode(selectedEditPromptMode(), { persist: true }));
   });
   panel.querySelector("#promptstudio-send").addEventListener("click", () => handleStudioTurn());
   panel.addEventListener("change", renderRunSummary);
@@ -15498,7 +15711,7 @@ function buildPanel() {
       syncOutputLengthControl({ resetToDefault: true });
     });
   });
-  panel.querySelector("#promptstudio-secondary-instructions").addEventListener("change", saveSettings);
+  panel.querySelector("#promptstudio-secondary-instructions").addEventListener("change", stageSettings);
   installTriggerWordPicker({
     button: panel.querySelector("#promptstudio-add-trigger-words"),
     editor: panel.querySelector("#promptstudio-secondary-instructions"),
@@ -15511,11 +15724,10 @@ function buildPanel() {
   panel.querySelector("#promptstudio-additional-instructions").addEventListener("change", markControlsChanged);
   panel.querySelector("#promptstudio-thinking").addEventListener("change", () => {
     syncLlmProfileControls();
-    saveConsultSettings();
   });
   panel.querySelector("#promptstudio-refresh-llamacpp-models").addEventListener("click", () => loadLlamacppModels({ announce: true }));
   panel.querySelector("#promptstudio-llamacpp-url").addEventListener("change", () => {
-    saveSettings();
+    stageSettings();
     if (selectedLlmProvider() === "llamacpp") loadLlamacppModels({ announce: true });
     refreshLlmStatus();
     if (!panel.querySelector("#promptstudio-consult").hidden) refreshConsultVisionCapability();
@@ -15534,22 +15746,29 @@ function buildPanel() {
     if (event.key === "Escape") closeBackendSettings();
   });
   panel.querySelector("#promptstudio-llamacpp-executable").addEventListener("change", () => {
-    saveSettings();
-    if (state.llamacppAutostartEnabled) saveLlamacppAutostartPreference();
+    stageSettings();
+    if (state.llamacppAutostartEnabled) state.llamacppAutostartEdited = true;
     refreshLlmStatus();
   });
   panel.querySelector("#promptstudio-llamacpp-config-profile").addEventListener("change", (event) => {
+    rememberLlamacppProfile(event.target.value);
     state.llamacppPendingProfile = event.target.value;
     state.llmStatusRequest = null;
     readSharedHealth.invalidate();
-    saveSettings();
-    if (state.llamacppAutostartEnabled) saveLlamacppAutostartPreference();
+    stageSettings();
+    const startup = state.llamacppAutostartSavePending || state.llamacppAutostartPreference;
+    if (startup?.enabled && selectedLlmProvider() === "llamacpp") {
+      void saveLlamacppAutostartPreference({...startup, llamacpp_config_profile: event.target.value});
+    } else if (state.llamacppAutostartEnabled) {
+      state.llamacppAutostartEdited = true;
+    }
     refreshLlmStatus();
+    state.llmStatusTimer?.wake();
     loadLlamacppConfigProfiles({ preferred: event.target.value });
   });
   panel.querySelector("#promptstudio-llamacpp-autostart").addEventListener("change", () => {
-    saveSettings();
-    saveLlamacppAutostartPreference({ announce: true });
+    stageSettings();
+    state.llamacppAutostartEdited = true;
   });
   panel.querySelector("#promptstudio-refresh-llamacpp-configs").addEventListener("click", () => {
     loadLlamacppConfigProfiles({ announce: true });
@@ -15565,6 +15784,8 @@ function buildPanel() {
       panel.querySelector("#promptstudio-refresh-llamacpp-configs").disabled = false;
       state.llamacppConfigLlmProfiles.delete(result.deleted);
       if (select.value === result.deleted) {
+        state.llamacppPreferredProfile = "";
+        state.llamacppPendingProfile = "";
         const saved = getSettings();
         saved.llamacpp_config_profile = "";
         saved.llamacpp_generation_settings = null;
@@ -15575,6 +15796,7 @@ function buildPanel() {
       }
       applyLlamacppAutostartStatus(result.autostart);
       await loadLlamacppConfigProfiles({ preferred: select.value });
+      saveSettings();
     });
   });
   panel.querySelector("#promptstudio-main-prompt").addEventListener("input", (event) => {
@@ -15605,8 +15827,8 @@ function buildPanel() {
   panel.querySelector("#promptstudio-pasted-image button").addEventListener("click", () => {
     const chat = activeChat();
     if (chat?.referenceClarification?.semanticAttachment) {
+      stageChatFields(chat, ["referenceClarification"]);
       chat.referenceClarification = null;
-      saveChats();
     }
     clearMainPastedImage();
     setStatus("Pasted reference removed.", "ready");
@@ -15625,14 +15847,14 @@ function buildPanel() {
     if (!panel.querySelector("#promptstudio-consult").hidden) refreshConsultVisionCapability();
   });
   panel.querySelectorAll(".promptstudio-resolution-details input, .promptstudio-resolution-details select")
-    .forEach((element) => element.addEventListener("change", saveSettings));
+    .forEach((element) => element.addEventListener("change", stageSettings));
   panel.querySelectorAll(".promptstudio-toggles input")
-    .forEach((element) => element.addEventListener("change", saveSettings));
+    .forEach((element) => element.addEventListener("change", stageSettings));
   panel.querySelector("#promptstudio-auto-generate").addEventListener("change", updateComposeMode);
   panel.querySelector("#promptstudio-image-scale").addEventListener("input", (event) => applyImageScale(event.target.value));
-  panel.querySelector("#promptstudio-image-scale").addEventListener("change", saveSettings);
-  panel.querySelector("#promptstudio-auto-advance-source").addEventListener("change", saveSettings);
-  panel.querySelector("#promptstudio-use-prompt-upscaling").addEventListener("change", saveSettings);
+  panel.querySelector("#promptstudio-image-scale").addEventListener("change", () => stageSettings({ editing: false }));
+  panel.querySelector("#promptstudio-auto-advance-source").addEventListener("change", stageSettings);
+  panel.querySelector("#promptstudio-use-prompt-upscaling").addEventListener("change", stageSettings);
 }
 
 function buildLauncher() {
@@ -15671,12 +15893,11 @@ function updatePopoutButton() {
 
 const imagePopupController = createFeatureController({
   mount(popup, scope) {
-    const timer = scope.interval(() => {
-      if (state.popup !== popup || !popup.closed) return;
-      dockPanel({ closePopup: false, keepOpen: state.returnToEmbedded });
-    }, 250);
-    state.popupCloseTimer = timer;
-    scope.own(() => { if (state.popupCloseTimer === timer) state.popupCloseTimer = null; });
+    if (popup !== window.parent) {
+      scope.interval(() => {
+        if (state.popup === popup && popup.closed) dockPanel({ closePopup: false, keepOpen: state.returnToEmbedded });
+      }, 1000);
+    }
     const onPageHide = () => {
       if (!state.dockingPopup && state.popup === popup) {
         dockPanel({ closePopup: false, keepOpen: state.returnToEmbedded });
@@ -15729,6 +15950,11 @@ async function attachStandalone(popup) {
   updatePopoutButton();
   imagePopupController.mount(popup);
   await togglePanel(true);
+  // This iframe exists only to provide graph/API services to its parent.
+  // Stop LiteGraph's draw loop without touching an independently opened editor.
+  if (popup === window.parent && popup.document.getElementById("promptstudio-standalone-host")?.contentWindow === window) {
+    app.canvas?.stopRendering?.();
+  }
   return true;
 }
 
@@ -15826,13 +16052,13 @@ async function togglePanel(force) {
     closePanelDrawers();
   }
   if (!show && state.popup && !state.popup.closed) {
-    saveSettings();
+    stageSettings({ editing: false });
     dockPanel({ closePopup: true, keepOpen: false });
     return;
   }
   state.panel.hidden = !show;
   state.launcher.dataset.open = show ? "true" : "false";
-  if (!show) return saveSettings();
+  if (!show) return stageSettings({ editing: false });
   void imageSetupWizard().maybeOpen();
   try {
     if (!state.config) await loadConfig();

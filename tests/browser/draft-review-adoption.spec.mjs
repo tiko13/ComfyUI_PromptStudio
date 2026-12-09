@@ -10,6 +10,7 @@ try {
     ] };
     const host = await fixture.newPage();
     if (product === 'video') await attachVideo(host);
+    else await host.locator('#promptstudio-save-changes').click();
     await host.evaluate(async () => {
       const { state } = await import('/extensions/ComfyUI_PromptStudio/js/prompt-studio/core/state.js');
       await new Promise(resolve => setTimeout(resolve, 250)); await state.chatSaveChain;
@@ -33,6 +34,9 @@ try {
     const popup = await opening;
     popup.on('pageerror', error => fixture.errors.push(error.message));
     const emptyNotice = popup.locator('[data-draft-review$=":test-empty"]');
+    const group = popup.locator('[data-draft-group] > summary');
+    await group.click();
+    assert.equal(await group.innerText(), '2 unsaved drafts');
     await emptyNotice.getByRole('button', { name: 'View draft', exact: true }).click();
     const dialog = popup.getByRole('dialog', { name: 'Review unsaved draft' });
     await dialog.getByText(/No unapplied draft changes/).waitFor();
@@ -41,6 +45,8 @@ try {
     assert.equal(await emptyNotice.count(), 1, 'Viewing identical content does not dismiss it');
     await dialog.getByRole('button', { name: 'Close', exact: true }).click();
     await popup.reload();
+    await group.waitFor();
+    if (!await group.evaluate(node => node.parentElement.open)) await group.click();
     await emptyNotice.getByRole('button', { name: 'View draft', exact: true }).click();
     await dialog.getByText(/No unapplied draft changes/).waitFor();
     assert.equal(await host.evaluate(async ({ product, outboxModule }) => {

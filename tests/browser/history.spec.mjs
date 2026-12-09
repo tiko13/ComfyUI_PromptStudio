@@ -8,6 +8,7 @@ try {
  await attachVideo(page);
  assert.equal(await page.locator('.psvstudio-project-row').count(),20);
  await page.locator('#psvstudio-project-title').fill('Only this session changed');
+ await page.locator('#psvstudio-save-project').click();
  await page.waitForFunction(()=>document.querySelector('#psvstudio-save-state')?.textContent==='Saved');
  const save=fixture.requests.filter(request=>request.path.endsWith('/projects')&&request.method==='PUT').at(-1);
  assert.deepEqual(save.projectIds,['p0']);

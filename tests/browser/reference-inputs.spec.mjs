@@ -120,7 +120,7 @@ try {
  assert.equal(JSON.parse(snapshot.output[snapshot.output.encoder.inputs["images.image_3"][0]].inputs.image_ref).filename,"upload-5.png");
  assert.equal(JSON.parse(snapshot.output.b.inputs.image_ref).filename,"upload-6.png");
  assert.equal(snapshot.output.a.inputs.image_ref,"","Custom workflow slots do not consume Qwen references");
- await page.waitForFunction(()=>{const {state}=window.test;return !state.chatSaveTimer&&!state.chatSaveInFlight;});
+ await page.evaluate(async()=>{await window.test.state.chatSaveChain;});
  await page.reload();await page.waitForFunction(()=>window.studioReady);await activate();await select("qwen","edit");
  assert.equal((await chat()).qwenEditReferences.length,2);assert.equal((await chat()).qwenEditReferences[0].instruction,"Use only the jacket");
  assert.equal((await chat()).workflowReferences.qwen.b.filename,"upload-6.png");

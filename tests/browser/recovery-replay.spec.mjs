@@ -26,7 +26,14 @@ try {
   await state.chatSaveChain;
  });
  await page.locator('#promptstudio-revision').fill('Unsent exact text — keep this draft');
- await waitForDraft('image','Unsent exact text — keep this draft');
+ // Simulate a composer recovery copy written by an earlier release.
+ await page.evaluate(async () => {
+   const {createDraftOutbox,draftTabKey} = await import('/extensions/ComfyUI_PromptStudio/js/prompt-studio/chat/draft-outbox.js');
+   const {state} = await import('/extensions/ComfyUI_PromptStudio/js/prompt-studio/core/state.js');
+   const box = createDraftOutbox();
+   await box.put(draftTabKey('image'), {mutation:1, revision:state.chatRevision, chats:[], composerText:document.querySelector('#promptstudio-revision').value});
+   await box.close();
+ });
  await page.reload();await page.waitForFunction(()=>window.studioReady||window.bootError);
  assert.equal(await page.evaluate(()=>window.bootError),undefined);
  assert.equal(await page.locator('#promptstudio-revision').inputValue(),'Unsent exact text — keep this draft');
@@ -56,6 +63,7 @@ try {
    assert.equal(stored.find(item=>item.prompt_id==='replayed').provenance.version,1);
    await page.route('**/promptstudio-video/projects',route=>route.request().method()==='PUT'?route.abort('failed'):route.continue());
    await page.locator('#psvstudio-project-title').fill('Offline draft retained');
+   await page.locator('#psvstudio-save-project').click();
    await waitForDraft('video','Offline draft retained');
    await page.reload();await page.waitForFunction(()=>window.studioReady||window.bootError);
    assert.equal(await page.evaluate(()=>window.bootError),undefined);await attachVideo(page);

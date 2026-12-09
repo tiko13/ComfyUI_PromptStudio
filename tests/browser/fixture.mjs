@@ -82,6 +82,10 @@ const server = createServer(async (req, res) => {
    if (req.method === 'PUT') projects = {...projects, ...input, projects:input.partial ? mergeRecords(projects.projects,input.projects||[],input.deletedProjectIds) : input.projects, revision: projects.revision + 1};
    data = projects;
    const query = new URL(req.url,'http://fixture').searchParams;
+   if (req.method === 'GET' && query.has('project_id')) {
+    data={...projects,projects:projects.projects.filter(item=>item.id===query.get('project_id'))};
+    if (!data.projects.length) res.statusCode=404;
+   }
    if (req.method === 'GET' && query.has('limit')) {
     let ordered=[...projects.projects].sort((a,b)=>b.updated_at-a.updated_at||b.created_at-a.created_at||a.id.localeCompare(b.id));
     if (query.has('before_id')) ordered=ordered.slice(ordered.findIndex(item=>item.id===query.get('before_id'))+1);
@@ -89,8 +93,18 @@ const server = createServer(async (req, res) => {
     const last=page.at(-1);
     const active=projects.projects.find(item=>item.id===projects.active_project_id);
     data={...projects,projects:page,total:projects.projects.length,hasMore:page.length<ordered.length,nextCursor:last?{updated_at:last.updated_at,created_at:last.created_at,id:last.id}:null};
-    if(active&&!page.some(item=>item.id===active.id))data.projects=[...page,active];
+    if(query.has('include_active') && active&&!page.some(item=>item.id===active.id))data.projects=[...page,active];
+    if(query.get('sidebar')==='1') {
+     data.summaries=data.projects.map(p=>({id:p.id,name:p.name,created_at:p.created_at,updated_at:p.updated_at,generation_count:p.generations?.length||0}));
+     const ids=new Set(query.getAll('edited_project'));
+     if(query.has('include_active'))ids.add(active?.id||page[0]?.id);
+     data.projects=projects.projects.filter(p=>ids.has(p.id)||query.has('include_pending')&&p.generations?.some(g=>['queueing','queued','generating'].includes(g.status)));
+    }
    }
+  } else if (path.endsWith('/prepare-main-prompt')) {
+   data = {prompt: input.prompt};
+  } else if (path.endsWith('/prepare-layout-texts')) {
+   data = {texts: input.texts};
   } else if (path.endsWith('/validate-final-prompts')) {
    data = {prompts: input.prompts};
   } else if (path.endsWith('/config')) data = config;

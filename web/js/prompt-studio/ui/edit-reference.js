@@ -15,7 +15,7 @@ import { previewStructureGuide } from "../generation/structure-guide.js";
 import { coalesceFrame } from "../core/scheduling.js";
 
 export function createEditReferenceController({panel, tile: suppliedTile, activeChat, findChat, selectedProfile,
-  upload, imageUrl, changed, refresh, report, fetchApi = (...args) => fetch(...args), sourceImage = () => null, analysisSettings = null, guideDimensions = () => ({}), clearChatDropState = () => {}}) {
+  upload, imageUrl, beforeChange = () => {}, changed, refresh, report, fetchApi = (...args) => fetch(...args), sourceImage = () => null, analysisSettings = null, guideDimensions = () => ({}), clearChatDropState = () => {}}) {
   const tile = suppliedTile || panel.querySelector("#promptstudio-edit-reference");
   const picker = tile.querySelector("input"), choose = tile.querySelector(".promptstudio-edit-reference-choose");
   const remove = tile.querySelector(".promptstudio-edit-reference-remove"), image = tile.querySelector("img"), caption = tile.querySelector("small");
@@ -46,6 +46,7 @@ export function createEditReferenceController({panel, tile: suppliedTile, active
     return result;
   }
   function storeInput(chat, profile, id, value) {
+    beforeChange(chat);
     chat.workflowReferences ||= {};
     chat.workflowReferences[profile.id] = {...chat.workflowReferences[profile.id], [id]: value};
     if (supportsEditReference(profile)) chat.editReferenceImage = value;
@@ -102,6 +103,7 @@ export function createEditReferenceController({panel, tile: suppliedTile, active
         if (JSON.stringify(latest) !== JSON.stringify(expected)) return;
       }
       if (destination.qwen) {
+        beforeChange(current);
         const entries = normalizeQwenReferences(current.qwenEditReferences);
         if (destination.slot) {
           const entry = entries.find(item => item.id === destination.slot);
@@ -156,6 +158,7 @@ export function createEditReferenceController({panel, tile: suppliedTile, active
         saved.guide = {...saved.guide, type: "pose", input: "prepared"};
         if (saved.use === "structure" && saved.targeting) saved.targeting = {...saved.targeting, reference: null};
         if (!entry) entries.push(saved);
+        beforeChange(chat);
         chat.qwenEditReferences = entries; expanded = saved.id; notify(chat); renderDialog();
       }});
   }
@@ -212,6 +215,7 @@ export function createEditReferenceController({panel, tile: suppliedTile, active
           const keep = el("button", "Keep for future edits"); keep.type = "button";
           keep.addEventListener("click", () => {
             const saved = chat.qwenEditReferences?.find(e => e.id === entry.id);
+            beforeChange(chat);
             if (saved) delete saved.semanticTurn;
             notify(chat); renderDialog();
           });
@@ -219,7 +223,7 @@ export function createEditReferenceController({panel, tile: suppliedTile, active
         }
         const save = (patch, redraw = false) => {
           const saved = chat.qwenEditReferences?.find(e => e.id === entry.id);
-          if (saved) {Object.assign(saved, patch); Object.assign(entry, patch); notify(chat, !redraw); if (redraw) renderDialog();}
+          if (saved) {beforeChange(chat); Object.assign(saved, patch); Object.assign(entry, patch); notify(chat, !redraw); if (redraw) renderDialog();}
         };
         const sourceAtOpen = sourceImage();
         detail.append(structureControls({doc, entry, index, profile, entries, save, fetchApi, imageUrl, report, editPose: () => editPose(entry),
@@ -247,7 +251,7 @@ export function createEditReferenceController({panel, tile: suppliedTile, active
           signal: previewAbort?.signal,
           structure: isStructureReference(entry), edit: profile?.kind === "edit"}));
         const clear = el("button", "×", "ps-reference-remove"); clear.type = "button"; clear.setAttribute("aria-label", "Remove reference " + (index + 1));
-        clear.addEventListener("click", () => {chat.qwenEditReferences = chat.qwenEditReferences.filter(e => e.id !== entry.id); notify(chat); renderDialog();}); heading.append(clear);
+        clear.addEventListener("click", () => {beforeChange(chat); chat.qwenEditReferences = chat.qwenEditReferences.filter(e => e.id !== entry.id); notify(chat); renderDialog();}); heading.append(clear);
       });
       if (managed(profile)) {
         const add = el("button", loading(chat.id) ? "Uploading…" : "+ Add references · Drop / Ctrl+V", "ps-reference-add"); add.type = "button"; add.disabled = entries.length >= referenceLimit(profile) || loading(chat.id);
@@ -261,6 +265,7 @@ export function createEditReferenceController({panel, tile: suppliedTile, active
         if (profile.kind === "edit" && structureAdapter(profile) && sourceImage() && !entries.some(isStructureReference) && entries.length < referenceLimit(profile)) {
           const reuse = el("button", "Use edit source as structure guide", "ps-reference-add"); reuse.type = "button";
           reuse.addEventListener("click", () => {const entry = {id: crypto.randomUUID(), image: normalizeImageReference(sourceImage()), use: "structure", role: "custom", instruction: ""};
+            beforeChange(chat);
             chat.qwenEditReferences = [...entries, entry]; expanded = entry.id; notify(chat); renderDialog();}); body.append(reuse);
         }
       }

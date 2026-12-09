@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {videoTestOptions} from './integration-mode.mjs';
 import {createHash} from 'node:crypto';
 import {sha256Fallback} from '../web/js/prompt-studio/generation/sha256.js';
-import {createWorkflowAdapter, workflowCacheIdentity, workflowResultOutputs, discoverWorkflowFiles} from '../web/js/prompt-studio/generation/workflow-adapter.js';
+import {createWorkflowAdapter, restoreSubgraphWidgetValues, workflowCacheIdentity, workflowResultOutputs, discoverWorkflowFiles} from '../web/js/prompt-studio/generation/workflow-adapter.js';
 import {serializedWorkflowNodes, PROMPT_STUDIO_INPUT_TYPE} from '../web/js/prompt-studio/generation/prompt-studio-input.js';
 import {createWorkflowTemplateBuilder} from '../web/js/prompt-studio/generation/workflow-template.js';
 
@@ -74,6 +74,42 @@ test('native reactive widget arrays cross the JSON queue boundary before immutab
   assert.equal(p.snapshot.output['30:10:1'].inputs.boxes[0].x,10);
 });
 
+test('Krea2 conversion and cached submissions recover unconnected promoted widgets from the saved graph',async()=>{
+  const workflow = JSON.parse(readFileSync(new URL('../setup/workflows/[PS] - Krea2 Turbo.json', import.meta.url)));
+  const instance = workflow.nodes.find(node => node.id === 30);
+  for (const field of ['seed','clip_name','vae_name']) {
+    assert.equal(Object.hasOwn(instance.widgets_values_named, field), false, 'Bundled workflow inherits the configured inner widget');
+    instance.widgets_values_named[field] = null; // Earlier installations explicitly serialized null.
+  }
+  workflow.executable = {
+    '30:11': {class_type:'CLIPLoader', inputs:{clip_name:null}},
+    '30:12': {class_type:'VAELoader', inputs:{vae_name:null}},
+    '30:68': {class_type:'KCPP_PromptStudioSampler', inputs:{seed:null}},
+  };
+  const env = setup();
+  const build = createWorkflowAdapter({app:env.app, adapterId:'image', build:({snapshot}) => ({snapshot})});
+  const {snapshot} = await build(file,workflow);
+  assert.equal(snapshot.output['30:11'].inputs.clip_name,'qwen3vl_4b_bf16.safetensors');
+  assert.equal(snapshot.output['30:12'].inputs.vae_name,'qwen_image_vae.safetensors');
+  assert.equal(snapshot.output['30:68'].inputs.seed,0);
+
+  // A second instance can have its own encoder override and an external seed.
+  const second = structuredClone(instance);
+  second.id = 31;
+  second.widgets_values_named.clip_name = 'alternate.safetensors';
+  second.inputs.find(input => input.name === 'seed').link = 210;
+  snapshot.workflow.nodes.push(second);
+  snapshot.output['31:11'] = structuredClone(workflow.executable['30:11']);
+  snapshot.output['31:12'] = {class_type:'VAELoader',inputs:{vae_name:'explicit.safetensors'}};
+  snapshot.output['31:68'] = structuredClone(workflow.executable['30:68']);
+  snapshot.output['30:11'].inputs.clip_name = null;
+  restoreSubgraphWidgetValues(snapshot);
+  assert.equal(snapshot.output['30:11'].inputs.clip_name,'qwen3vl_4b_bf16.safetensors');
+  assert.equal(snapshot.output['31:11'].inputs.clip_name,'alternate.safetensors');
+  assert.equal(snapshot.output['31:12'].inputs.vae_name,'explicit.safetensors');
+  assert.equal(snapshot.output['31:68'].inputs.seed,null);
+});
+
 test('cache invalidates same-mtime content, schema and adapter capabilities; stale caches rebuild',async()=>{
   const env=setup(),workflow=nested();
   const make=version=>createWorkflowAdapter({app:env.app,adapterId:'image',adapterVersion:version,capabilities:{outputRule:version},build:({snapshot})=>({snapshot})});
@@ -95,6 +131,23 @@ test('temporary subgraphs restore after errors and Image/Video conversion serial
   assert.equal(env.root.subgraphs.get('outer'),original);assert.equal(globalThis.LiteGraph.registered_node_types.outer,Existing);
   await Promise.all([image(file,nested()),video(file,nested())]);assert.equal(env.maximum,1);
   assert.equal(env.root.subgraphs.get('outer'),original);assert.equal(globalThis.LiteGraph.registered_node_types.outer,Existing);
+});
+
+test('editing the open subgraph during private conversion keeps the new editor registration',async()=>{
+  const env = setup();
+  const original = {id:'outer'};
+  const edited = {id:'outer'};
+  env.root.subgraphs.set('outer',original);
+  const convert = env.app.graphToPrompt;
+  env.app.graphToPrompt = async graph => {
+    assert.equal(env.root.subgraphs.get('outer'),original);
+    await Promise.resolve();
+    env.root.events.dispatch('subgraph-created',{data:edited,subgraph:edited});
+    return convert(graph);
+  };
+  const build = createWorkflowAdapter({app:env.app,adapterId:'image',build:({snapshot}) => ({snapshot})});
+  await build(file,nested());
+  assert.equal(env.root.subgraphs.get('outer'),edited);
 });
 
 test('Video retains native Director/SaveVideo rules with flattened IDs',videoTestOptions,async()=>{

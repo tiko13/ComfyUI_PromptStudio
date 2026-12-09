@@ -72,7 +72,7 @@ try {
   await fixture.context.route('**/js/prompt-studio/chat/store-controller.js', async route => {
     const response = await route.fetch();
     const source = await response.text();
-    const body = source.replace(/(?=^  return \{\r?\n    async flushChatStore\()/m, '  window.draftTest = { persistChats };\n');
+    const body = source.replace(/(?=^  return \{\r?\n    async flushChatStore\()/m, '  window.draftTest = { saveChats };\n');
     assert.notEqual(body, source);
     await route.fulfill({ response, body });
   });
@@ -91,8 +91,7 @@ try {
         const { state } = await import('/extensions/ComfyUI_PromptStudio/js/prompt-studio/core/state.js');
         await state.chatSaveChain;
         state.chats.find(chat => chat.id === state.activeChatId).mainPrompt = content;
-        state.chatMutationVersion++;
-        await window.draftTest.persistChats().catch(() => {});
+        await window.draftTest.saveChats();
       } else {
         const { state, persistProjects } = window.videoDraftTest;
         await state.projectSaveChain.catch(() => {});
@@ -109,6 +108,10 @@ try {
     await save('b'.repeat(40000));
     const failure = live.locator(product === 'image' ? '.promptstudio-chat-sidebar [data-draft-failure]' : '.psvstudio-sidebar [data-draft-failure]');
     await failure.waitFor();
+    if (product === 'image') {
+      assert.equal(await live.locator('.promptstudio-chat-sidebar [data-chat-save-failure], .promptstudio-chat-sidebar [data-draft-failure]').count(), 1);
+      assert.equal(await failure.getByRole('button', { name: 'Retry save' }).count(), 1);
+    }
     await failure.getByRole('button', { name: 'View draft', exact: true }).click();
     await live.getByRole('dialog', { name: 'Unsaved draft', exact: true }).getByRole('button', { name: 'Close', exact: true }).click();
     if (product === 'image') await live.locator('#promptstudio-revision').fill('Still unsent after saving');
@@ -123,8 +126,7 @@ try {
         const box = createDraftOutbox();
         try { return await box.get(draftTabKey('image')); } finally { await box.close(); }
       }, moduleUrl);
-      assert.equal(remaining.composerText, 'Still unsent after saving');
-      assert.deepEqual(remaining.chats, [], 'Saved chat snapshots no longer inflate the recovery copy');
+      assert.equal(remaining, null, 'A successful save retires the failed draft without checkpointing new typing');
     }
     await live.close();
   }

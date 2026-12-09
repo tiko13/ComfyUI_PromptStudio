@@ -20,7 +20,7 @@ try {
   });
   await fixture.context.route('**/js/prompt_studio.js',async route=>{
     const response=await route.fetch();
-    await route.fulfill({response,body:await response.text()+'\nexport {activateChat,renderChatHistory,saveChats,preparePlotBase};'});
+    await route.fulfill({response,body:await response.text()+'\nexport {activateChat,renderChatHistory,flushChatStore,preparePlotBase};'});
   });
   const page=await fixture.newPage();
   const current=()=>page.evaluate(async()=>{
@@ -60,7 +60,7 @@ try {
       state.plotRuns.set(plot.id,plot);
       // Controls can change after a run: copying must use the run's frozen settings.
       chat.studioSettings.style_modifier='later unrelated change';
-      m.activateChat(chat.id); m.renderChatHistory(); await m.saveChats({immediate:true});
+      m.activateChat(chat.id); m.renderChatHistory(); await m.flushChatStore();
       return {chatId:chat.id,plot:structuredClone(plot),draft:structuredClone(chat.plotDraft)};
     },index);
     const copy=page.getByRole('button',{name:'Copy plot',exact:true});

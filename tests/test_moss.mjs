@@ -74,6 +74,17 @@ test('layout contracts reject ambiguous wiring and preserve non-square workflow 
  assert.deepEqual(spatialDimensions({aspect_ratio:'2:3 (Portrait Photo)',megapixels:1,multiple:32}),{width:832,height:1248});
 });
 
+test('a layout can use exact output pixels independently of the sampler grid',async()=>{
+ const p=await mossProfile(mossCatalog[0]),snapshot=structuredClone(p.snapshot);
+ Object.assign(snapshot.output[p.promptNodeId].inputs,{resolution_width:620,resolution_height:340});
+ const value=spatialValue({},p);
+ value.elements=[{id:'sign',type:'text',x:.5,y:.5,width:.25,height:.25,text:'OPEN'}];
+ applySpatialInputs(snapshot,p,value);
+ const boxes=snapshot.workflow.nodes.find(n=>String(n.id)===layoutBinding(p).boxesId);
+ assert.deepEqual(boxes.widgets_values.slice(0,2),[620,340]);
+ assert.equal(boxes.widgets_values[2][0].x,310);
+});
+
 test('control recipe requires a map and duplicate recipe LoRAs fail early',async()=>{
  const p=await mossProfile(mossCatalog.find(p=>p.id==='moss_sft_controlled'));
  assert.throws(()=>validateMossRecipe(p.snapshot,p),/Add a color or depth/);

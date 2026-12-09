@@ -18,6 +18,7 @@ try {
    assert.deepEqual(videoTokens,imageTokens);
    await page.locator('#psvstudio-new-project').click();
    await page.locator('#psvstudio-project-title').fill('A very long project and model profile name '.repeat(12));
+   await page.locator('#psvstudio-save-project').click();
    await page.waitForFunction(()=>document.querySelector('#psvstudio-save-state').textContent==='Saved');
  }
  // Baseline screenshots use committed styles; unrelated pre-existing CSS edits

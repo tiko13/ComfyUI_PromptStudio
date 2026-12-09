@@ -53,7 +53,12 @@ export function mountBackgroundTasks(section, { scope, fetchApi }) {
       if (records.textContent && !records.textContent.startsWith('Last known: ')) records.textContent = `Last known: ${records.textContent}`;
     } finally { pending = false; }
   };
-  control.addEventListener('toggle', refresh);
-  const stop = scope.add(refresh, { interval: 5000 });
-  return () => { stop(); control.removeEventListener('toggle', refresh); };
+  let stop;
+  const onToggle = () => {
+    stop?.();
+    stop = control.open ? scope.add(refresh, { interval: 5000 }) : null;
+  };
+  control.addEventListener('toggle', onToggle);
+  onToggle();
+  return () => { stop?.(); control.removeEventListener('toggle', onToggle); };
 }

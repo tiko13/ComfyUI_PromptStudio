@@ -53,7 +53,7 @@ try {
     return {id:chat.id,transfers,older:window.memoryTransfers.splice(0)};
   });
   const after=await heap();
-  assert.ok(result.transfers.length>25);
+  assert.equal(result.transfers.filter(x => x.method === 'encode' && x.ids.includes(result.id)).length, 25);
   assert.ok(result.transfers.every(x=>x.ids.every(id=>id===result.id)), 'Unchanged archives must never cross the worker boundary');
   assert.ok(result.transfers.every(x=>x.baseline.every(id=>id===result.id)),'Recovery baselines must exclude unrelated archives');
   assert.ok(result.older.some(x=>x.ids.includes('archive-3')),'An edited inactive chat is still saved');
@@ -64,32 +64,22 @@ try {
     const {createDraftOutbox,draftTabKey}=await import('/extensions/ComfyUI_PromptStudio/js/prompt-studio/chat/draft-outbox.js');
     const post=Worker.prototype.postMessage;
     const transferred=[];
-    let done;
-    const checkpoint=new Promise(resolve=>{done=resolve;});
     Worker.prototype.postMessage=function(message,...args){
-      if(message.method==='putReceipt'&&message.args[1]?.composerText==='Unsent after reload'){
-        transferred.push(...message.args[1].chats.map(chat=>chat.id));done();
-      }
+      if(message.method==='putReceipt') transferred.push(...message.args[1].chats.map(chat=>chat.id));
       return post.call(this,message,...args);
     };
     const input=document.querySelector('#promptstudio-revision');
     input.value='Unsent after reload';input.dispatchEvent(new Event('input',{bubbles:true}));
-    await checkpoint;
-    Worker.prototype.postMessage=post;
-    // Check persistence through the same database after the worker's receipt.
+    window.dispatchEvent(new Event('pagehide'));
     const box=createDraftOutbox();
-    let saved;
-    for(let i=0;i<100;i++){
-      saved=await box.get(draftTabKey('image'));
-      if(saved?.composerText==='Unsent after reload')break;
-      await new Promise(resolve=>setTimeout(resolve,20));
-    }
+    const saved=await box.get(draftTabKey('image'));
     await box.close();
+    Worker.prototype.postMessage=post;
     return {transferred,text:saved?.composerText};
   });
   assert.deepEqual(afterReload.transferred.filter(id=>id.startsWith('archive-')),[],
     'Reloaded graph identities must not turn unchanged histories into worker payloads');
-  assert.equal(afterReload.text,'Unsent after reload');
+  assert.equal(afterReload.text,undefined);
   if(videoEnabled){
     await attachVideo(page);
     await page.locator('#psvstudio-new-project').click();

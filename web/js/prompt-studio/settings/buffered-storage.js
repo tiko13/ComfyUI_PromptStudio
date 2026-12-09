@@ -11,6 +11,20 @@ export function readJsonSetting(key, fallback = {}) {
   } catch (_) { return fallback; }
 }
 
+// A working preference is readable in this tab without scheduling a disk write.
+export function stageJsonSetting(key, value) {
+  values.set(key, value);
+}
+
+// Commit a discrete preference without also submitting the tab's staged edits.
+export function commitJsonFields(key, fields) {
+  const submitted = pending.get(key)?.value ?? JSON.parse(localStorage.getItem(key) || '{}');
+  const working = readJsonSetting(key);
+  localStorage.setItem(key, JSON.stringify({...submitted, ...fields}));
+  pending.delete(key);
+  values.set(key, {...working, ...fields});
+}
+
 function flush(key) {
   const entry = pending.get(key);
   if (!entry) return;

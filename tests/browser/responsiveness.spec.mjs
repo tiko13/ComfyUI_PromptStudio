@@ -41,21 +41,16 @@ try {
     } finally { JSON.stringify = stringify; state.chats.pop(); state.chatMutationVersion++; }
   });
   assert.equal(typing.scans, 0, 'Typing must not serialize historical workflows');
-  assert.equal(await page.evaluate(async text => {
+  await page.clock.install();
+  await page.clock.fastForward(31000);
+  assert.equal(await page.evaluate(async () => {
     const {createDraftOutbox,draftTabKey} = await import('/extensions/ComfyUI_PromptStudio/js/prompt-studio/chat/draft-outbox.js');
     const outbox = createDraftOutbox();
-    let saved;
-    for (let attempt = 0; attempt < 60; attempt++) {
-      saved = await outbox.get(draftTabKey('image'));
-      if (saved?.composerText === text) break;
-      await new Promise(resolve => setTimeout(resolve, 50));
-    }
-    await outbox.close();
-    return saved?.composerText === text;
-  }, typing.text), true, 'Composer draft must reach durable storage');
+    try { return await outbox.get(draftTabKey('image')); } finally { await outbox.close(); }
+  }), null, 'Typing and idle timers must never write a draft');
   await page.reload();
   await page.waitForFunction(() => window.studioReady);
-  assert.equal(await page.locator('#promptstudio-revision').inputValue(), typing.text, 'Batched composer draft survives reload');
+  assert.equal(await page.locator('#promptstudio-revision').inputValue(), '', 'Unsubmitted composer text is discarded on reload');
 
   let releaseRoute;
   let routeReply = {route:'clarify',confidence:1};
@@ -107,6 +102,7 @@ try {
       } finally { JSON.stringify = stringify; }
     });
     assert.equal(videoTyping.snapshots, 0, 'Video input must not copy/serialize the project archive');
+    await page.locator('#psvstudio-save-project').click();
     await page.waitForFunction(() => document.querySelector('#psvstudio-save-state').textContent === 'Saved');
     assert.equal(fixture.projects.projects[0].name, videoTyping.title);
   }

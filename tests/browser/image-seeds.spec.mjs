@@ -15,13 +15,16 @@ try {
   await page.evaluate(async () => {
     const m = await import('/extensions/ComfyUI_PromptStudio/js/prompt_studio.js');
     const {state} = await import('/extensions/ComfyUI_PromptStudio/js/prompt-studio/core/state.js');
+    const {normalizePromptStudioInputDescriptor} = await import('/extensions/ComfyUI_PromptStudio/js/prompt-studio/generation/prompt-studio-input.js');
     const chat = state.chats.find(c => c.id === state.activeChatId);
     state.workflowProfiles = [{id:'seed',path:'seed',name:'Seed test',kind:'create',promptNodeId:'1',resultNodeIds:['4'],
-      loraNodes:[],modelNodes:[],snapshot:{workflow:{nodes:[],links:[]},output:{
+      loraNodes:[],modelNodes:[],additionalInputs:[normalizePromptStudioInputDescriptor({id:'6',targetNodeId:'5',targetInputName:'seed',
+        label:'Fixed seed',schema:{type:'INT'},defaultValue:31})],snapshot:{workflow:{nodes:[],links:[]},output:{
         '1':{class_type:'KCPP_PromptSlot',inputs:{prompt:'Initial'}},
         '2':{class_type:'KCPP_PromptStudioSampler',inputs:{seed:17}},
         '3':{class_type:'RandomNoise',inputs:{noise_seed:23}},
         '4':{class_type:'SaveImage',inputs:{}},
+        '5':{class_type:'KCPP_PromptStudioSampler',inputs:{seed:0}},
       }}}];
     state.workflowBusy = true; state.apiConnected = true;
     Object.assign(chat,{initialized:true,createWorkflowId:'seed',mainPrompt:'A teapot',finalPrompt:'A red teapot',
@@ -41,8 +44,9 @@ try {
   };
   const seeds = () => page.evaluate(() => window.seedSubmissions.map(s => s.output['2'].inputs.seed));
   await generate();
+  assert.equal(await page.evaluate(() => window.seedSubmissions[0].output['1'].inputs.prompt),'A red teapot');
   await generate();
-  assert.notEqual((await seeds())[1],17,'An unchanged prompt gets a fresh seed');
+  assert.notEqual((await seeds())[1],17,'An unchanged editor prompt gets a fresh seed');
   await page.evaluate(() => window.seedTest.m.syncCanonicalEditor('A blue teapot',{userEdit:true}));
   await generate();
   await generate();
@@ -71,6 +75,19 @@ try {
   await page.getByRole('button',{name:'Replay saved inputs',exact:true}).click();
   await replay;
   assert.equal((await seeds())[6],values[1],'Saved replay retains the recorded seed even when Use new seed is checked');
-  console.log('Image seeds: unchanged repeats, changed Final, stale editor/control state, unchecked option and exact replay passed.');
+  await page.evaluate(() => {
+    window.seedTest.m.syncCanonicalEditor('A green teapot',{userEdit:true});
+    const button = document.querySelector('#promptstudio-send');
+    button.click();
+    button.click();
+  });
+  await page.waitForFunction(() => window.seedSubmissions.length === 9);
+  const rapid = await page.evaluate(() => window.seedSubmissions.slice(-2));
+  assert.deepEqual(rapid.map(snapshot => snapshot.output['1'].inputs.prompt),['A green teapot','A green teapot']);
+  assert.equal(rapid[0].output['2'].inputs.seed,17,'First click with a changed Final uses the workflow seed');
+  assert.notEqual(rapid[1].output['2'].inputs.seed,17,'Second click repeats the first accepted generation');
+  assert.notEqual(rapid[1].output['3'].inputs.noise_seed,23,'Noise seed also changes on repeat');
+  assert.equal(rapid[1].output['5'].inputs.seed,31,'Explicit seed controls retain their selected value');
+  console.log('Image seeds: validated repeats, changed Final, stale editor state, unchecked option, exact replay and rapid clicks passed.');
   assert.deepEqual(fixture.errors,[]);
 } finally { await fixture.close(); }

@@ -27,6 +27,9 @@ try {
     chat.messages[200].canonicalPrompt = 'A synthetic subject';
     chat.messages[200].mainPrompt = 'A synthetic subject';
     image.renderChatHistory();
+    const history = state.panel.querySelector('#promptstudio-history');
+    if (history.querySelectorAll('[data-message-id]').length > 64) throw new Error('Opening built the entire history');
+    while (history.querySelector('button.promptstudio-chat-load-older')) history.querySelector('button.promptstudio-chat-load-older').click();
     function check(history, render, change, textSelector) {
       const cards = [...history.children];
       const anchor = cards[200];

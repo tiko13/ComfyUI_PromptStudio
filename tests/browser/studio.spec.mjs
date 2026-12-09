@@ -45,6 +45,7 @@ try {
    await page.screenshot({path: resolve(root, 'test-results/browser/video-desktop.png')});
    await page.locator('#psvstudio-new-project').click();
    await page.locator('#psvstudio-project-title').fill('Browser fixture A');
+   await page.locator('#psvstudio-save-project').click();
    await page.waitForFunction(() => document.querySelector('#psvstudio-save-state').textContent === 'Saved');
    assert.equal(fixture.projects.projects[0].name, 'Browser fixture A');
    await page.reload();
@@ -59,8 +60,10 @@ try {
    assert.equal(await second.evaluate(() => window.bootError), undefined);
    await attachVideo(second);
    await page.locator('#psvstudio-project-title').fill('Server version');
+   await page.locator('#psvstudio-save-project').click();
    await page.waitForFunction(() => document.querySelector('#psvstudio-save-state').textContent === 'Saved');
    await second.locator('#psvstudio-project-title').fill('Local version');
+   await second.locator('#psvstudio-save-project').click();
    await second.getByRole('button', {name:'Review conflicts', exact:true}).waitFor();
    assert.equal(fixture.projects.projects[0].name, 'Server version', 'Conflicting save must not overwrite server');
    await second.getByRole('button', {name:'Review conflicts', exact:true}).click();

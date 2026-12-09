@@ -10,10 +10,10 @@ refresh. No runtime dependencies or generation-node contracts changed.
 | Workflow refresh | Full graph serialization and cache saving prolonged refresh. | Compare compact content/capability identities and save through background tasks and a worker. |
 | Rapid submissions | Independent preparation could finish in reverse order. Equal creation timestamps could also sort by random IDs. | Reserve FIFO submission positions before asynchronous preparation and assign increasing message timestamps. Failures/cancellation release reservations. |
 | Queue acceptance | Image and Video waited for full server history writes; the initial background-save fix still awaited a complete local history draft. | Checkpoint only the pending generation and owner metadata in an isolated browser journal, then queue independently of archive workers and server saves. |
-| Typing | Repeated editor decoration, sidebar rebuilds and consultation retention scans occurred in interaction handlers. | Keep text/state changes immediate, coalesce decoration/status to a frame, avoid the per-key sidebar rebuild and move retention work to periodic save maintenance. |
+| Typing | Repeated editor decoration, sidebar rebuilds and consultation retention scans occurred in interaction handlers. | Keep text/state changes immediate, coalesce decoration/status to a frame, avoid the per-key sidebar rebuild and check retention when saving submitted history. |
 | Preferences | Controls synchronously read, encode and write localStorage. | Read current in-memory values; coalesce writes after interaction. Flush pending small preferences on page exit and invalidate the memory cache on cross-tab storage events. |
 | Long conversations | Progress redraws serialized immutable saved execution graphs and measured every preceding card to find the viewport anchor. | Use snapshot identity in render signatures and binary-search the visible anchor. Preserve keyed cards, selection, scroll, open details and media playback. |
-| Large histories | Draft comparison, encoding, size checks and IndexedDB writes ran on the UI thread. Video also wrote a second complete localStorage archive. | Perform draft comparison/storage and save-payload encoding in workers; remove duplicate Video project/Director archives. Post draft checkpoints before awaiting worker replies, including on page exit. |
+| Large histories | Draft comparison, encoding, size checks and IndexedDB writes ran on the UI thread. Video also wrote a second complete localStorage archive. | Perform draft comparison/storage and save-payload encoding in workers; remove duplicate Video project/Director archives. Write recovery copies on save failure. Editing and page exit schedule no drafts. |
 | Replay metadata | Hashing and canonicalization traversed complete graphs on the UI thread. | Capture and compare provenance in the shared data worker. |
 | Large dropdowns | Every keystroke recreated all matching options, and positioning rewrote layout every frame. | Index searchable text once, initially render 80 options, append on scroll/keyboard navigation, and update placement only when geometry changes. Search still covers the entire catalog. |
 | Background refresh | Shared polling and backend history paging were already bounded. | Retain their existing behavior and regression coverage. |
@@ -21,7 +21,7 @@ refresh. No runtime dependencies or generation-node contracts changed.
 | Hidden host frame / popouts | Scheduling could use the hidden ComfyUI frame instead of the document containing the controls. | Schedule against the current owner window and discard stale callbacks after adoption. |
 | Dropdown geometry and keyboard wrap | Open menus polled layout every frame; wrapping to the final option could materialize the entire catalog. | Observe actual geometry changes and render a bounded window for large keyboard jumps. |
 | Plot prompt/title typing | Every key normalized both axes and rebuilt the sidebar/inspector. | Update draft text directly; normalize and rebuild only for structural changes. |
-| Reference instructions and strength | Every input requested an immediate archive save and refreshed presentation. | Retain immediate reference values, debounce persistence, and coalesce presentation. Brush strokes retain every point but repaint once per frame. |
+| Reference instructions and strength | Every input requested an immediate archive save and refreshed presentation. | Keep reference edits in memory until submission and coalesce presentation. Brush strokes retain every point but repaint once per frame. |
 | Prompt scrolling / instruction highlights | Scroll events replaced the full highlighted text and repeatedly wrote dimensions. | Retain matching text nodes, read geometry before writes, update only changed geometry, and coalesce scroll/resize/input decoration. |
 | Video title / production text | Renaming rebuilt the project list and serialized the document. Every text input recorded full undo JSON and checked replay fingerprints. | Patch the title only; coalesce continuous document checkpoints/presence, validate replay on submission, and flush typing before Undo or discrete panel actions. |
 | Video zoom / preset search | Bursts could repeatedly rebuild the same presentation before paint. | Keep values current and coalesce rendering to the visible document's next frame. |
@@ -38,7 +38,7 @@ The submission journal restores missing pending records on reload without
 resubmitting; it retains existing history and newer accepted/cancelled states.
 It reads an off-page owner before merging and respects confirmed deletion of
 previously saved owners. Successful later history writes remove checkpoints.
-Normal full draft recovery continues separately, including unsent composer text.
+Failed saves retain a separate recovery copy when browser storage permits.
 
 Cache freshness follows observed ComfyUI workflow saves/moves/deletes and explicit
 refresh. Files edited outside ComfyUI require Refresh workflows. A selected cache
@@ -138,8 +138,8 @@ They do not imply native UIKit behavior or device-tested Safari parity.
 ## Touch interface and material audit
 
 The shared `touch-interface.css` adapts the relevant HIG patterns across both
-studios. Regular, high-opacity glass styling is limited to navigation/action
-groups and the Tools popover; editors, settings, history and media stay solid.
+studios. Touch navigation and the Tools popover use opaque surfaces. With a
+fine primary pointer these groups can use high-opacity glass.
 `backdrop-filter` has an opaque fallback, including its WebKit spelling.
 Reduced transparency, increased contrast and forced colors remove translucency;
 reduced motion remains supported. No refraction shaders or continuous effects

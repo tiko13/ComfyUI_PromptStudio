@@ -12,6 +12,8 @@
     html { background: #08090d; }
     body.promptstudio-popout-body { margin: 0; color: #f3f4f8; }
     #promptstudio-standalone-host { position: fixed; width: 1px; height: 1px; border: 0; opacity: 0; pointer-events: none; }
+    /* Let the host initialize normally, then skip its invisible graph and extension UI. */
+    #promptstudio-standalone-host[data-attached] { content-visibility: hidden; visibility: hidden; }
     #promptstudio-video-mount[hidden] { display: none; }
     #promptstudio-startup {
       position: fixed; inset: 0; z-index: 1; box-sizing: border-box;
@@ -103,6 +105,11 @@
       }
       async function readJson(path, signal) {
         const response = await fetch(path, { cache: "no-store", signal });
+        if (response.status === 401 && (await response.json())?.error === "Prompt Studio LAN authentication required"
+            && !stopped && startup.isConnected) {
+          stopped = true;
+          location.replace("/promptstudio/lan/login?next=" + encodeURIComponent(location.pathname + location.search));
+        }
         if (!response.ok) throw new Error("ComfyUI is not ready");
         return response.json();
       }
@@ -139,7 +146,7 @@
         checking = true;
         let responding = false;
         const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 4000);
+        let timeout = setTimeout(() => controller.abort(), 4000);
         try {
           const health = await readJson("/promptstudio/prompt-studio/runtime-health", controller.signal);
           responding = true;
@@ -152,6 +159,9 @@
             unavailable = true;
             return;
           }
+          // The first configuration read can take longer than the health ping.
+          clearTimeout(timeout);
+          timeout = setTimeout(() => controller.abort(), 30000);
           await checkServices(controller.signal);
           if (stopped || !startup.isConnected) return;
           if (!stopped && startup.isConnected && (unavailable || manual)) {
@@ -165,7 +175,7 @@
             // readiness passes. Inline recovery also works without cached JS.
             const shell = document.createElement("script");
             shell.type = "module";
-            shell.src = "./js/prompt_studio_shell.js?v=3";
+            shell.src = "./js/prompt_studio_shell.js?v=4";
             shell.addEventListener("error", () => { unavailable = true; });
             document.body.append(shell);
           }
@@ -183,7 +193,12 @@
       retry.addEventListener("click", () => checkConnection(true));
       window.addEventListener("pagehide", () => { stopped = true; clearTimeout(timer); });
       window.addEventListener("pageshow", (event) => {
-        if (event.persisted) { stopped = false; checkConnection(); }
+        if (event.persisted) {
+          stopped = false;
+          // The shell released its connection timers on pagehide.
+          if (shellStarted) unavailable = true;
+          checkConnection();
+        }
       });
       checkConnection();
     })();

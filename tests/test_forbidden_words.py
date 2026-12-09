@@ -62,7 +62,7 @@ class ForbiddenWordsTests(unittest.TestCase):
         self.assertEqual(self.rules.enforce(result, rewrite=rewrite), expected)
         request = types.SimpleNamespace(content_length=100, json=mock.AsyncMock(return_value={"prompts": [result, "cat"]}))
         self.assertEqual(asyncio.run(self.routes.prompt_studio_validate_final_prompts(request)),
-                         ({"prompts": [expected, "fluffy cat"]}, 200))
+                         ({"prompts": [expected, "cat"]}, 200))
         self.assertEqual(self.nodes._apply_profile_wrappers(result, {}), expected)
         rewrite.assert_not_called()
 
@@ -159,52 +159,71 @@ class ForbiddenWordsTests(unittest.TestCase):
             with self.assertRaises(self.routes.StoreConflictError):
                 self.routes._update_mutation_config({"revision": initial["revision"], "category": "forbidden_words", "items": []})
 
-    def test_image_final_repair_and_profile_wrapper_check(self):
-        self.save(("dreamlike", ""), ("cinematic", "filmic"))
-        payload = {"mode": "render", "revision": "a forest", "model_profile": "General Natural Language",
-                   "style_preset": "None", "framing_preset": "None", "thinking_mode": "Disabled", "embellishment_level": "None"}
-        with mock.patch.object(self.routes, "_generate_kcpp", side_effect=["A dreamlike cinematic forest", "A surreal cinematic forest"]) as generate:
-            self.assertEqual(self.routes._revise(payload), "A surreal filmic forest")
-            self.assertIn("Forbidden words", generate.call_args_list[0].args[0])
-        with self.assertRaises(ValueError):
-            self.nodes._apply_profile_wrappers("a forest", {"final_prompt_prefix": "dreamlike "})
+    def test_main_match_is_applied_before_style_and_output(self):
+        self.save(("girl", "configured phrase"), ("dreamlike", ""))
+        payload = {"mode": "render", "revision": "A woman", "style_modifier": "a girl in dreamlike light",
+                   "embellishment_level": "None"}
+        with mock.patch.object(self.routes, "_generate_kcpp", return_value="A woman in dreamlike light.") as generate:
+            self.assertEqual(self.routes._revise(payload), "A woman in dreamlike light.")
+            self.assertIn("a girl in dreamlike light", generate.call_args.args[0])
+            self.assertNotIn("configured phrase", generate.call_args.args[0])
+            for replacement in ("first phrase", "updated phrase"):
+                self.save(("girl", replacement))
+                self.routes._revise({**payload, "revision": "A girl"})
+                self.assertIn("A " + replacement, generate.call_args.args[0])
+                self.assertIn("a girl in dreamlike light", generate.call_args.args[0])
+        self.assertEqual(self.nodes._apply_profile_wrappers("forest", {"final_prompt_prefix": "girl "}), "girl forest")
 
-    def test_submission_validation_blocks_manual_and_replay_matches(self):
+    def test_guidance_only_sees_main_and_matching_rules(self):
+        self.save(("dreamlike", ""), ("girl", "configured phrase"))
+        with mock.patch.object(self.routes, "_generate_kcpp", side_effect=["A misty forest", "A girl in dreamlike light"]) as generate:
+            result = self.routes._revise({"mode": "render", "revision": "A dreamlike forest",
+                "style_modifier": "A girl in sunset light", "embellishment_level": "None"})
+        self.assertEqual(result, "A girl in dreamlike light")
+        correction, render = [call.args[0] for call in generate.call_args_list]
+        self.assertNotIn("girl", correction)
+        self.assertIn("A misty forest", render)
+        self.assertNotIn("configured phrase", render)
+
+    def test_layout_request_uses_only_populated_enabled_verbatim_rules(self):
+        self.path.write_text(json.dumps({"forbidden_words": [
+            {"name": "cat", "replacement": "small cat"},
+            {"name": "wild cat", "replacement_mode": "verbatim", "replacement": "lynx"},
+            {"name": "paint cat", "replacement_mode": "guidance", "replacement": "use a medium"},
+            {"name": "mist", "replacement_mode": "verbatim", "replacement": ""},
+            {"name": "sign", "replacement": "poster", "enabled": False},
+        ]}), encoding="utf-8")
+        request = types.SimpleNamespace(json=mock.AsyncMock(return_value={
+            "texts": ["WILD CAT in mist", "paint cat sign", "small cat and cats"]
+        }))
+        with mock.patch.object(self.routes, "_generate_kcpp", side_effect=AssertionError("Unexpected LLM call")):
+            response = asyncio.run(self.routes.prompt_studio_prepare_layout_texts(request))
+        self.assertEqual(response, ({"texts": ["lynx in mist", "paint small cat sign", "small cat and cats"]}, 200))
+        request.json.return_value = {"texts": ["valid", {}]}
+        self.assertEqual(asyncio.run(self.routes.prompt_studio_prepare_layout_texts(request))[1], 400)
+
+    def test_direct_main_and_final_slots(self):
         self.save(("cinematic", "filmic"), ("dreamlike", ""))
-        request = types.SimpleNamespace(content_length=100, json=mock.AsyncMock(return_value={"prompts": ["Cinematic forest"]}))
-        data, status = asyncio.run(self.routes.prompt_studio_validate_final_prompts(request))
-        self.assertEqual((data, status), ({"prompts": ["filmic forest"]}, 200))
-        request.json.return_value = {"prompts": ["dreamlike forest"]}
-        data, status = asyncio.run(self.routes.prompt_studio_validate_final_prompts(request))
-        self.assertEqual(status, 400)
-        self.assertIn("dreamlike", data["error"])
+        request = types.SimpleNamespace(content_length=100, json=mock.AsyncMock(return_value={"prompt": "Cinematic forest"}))
+        self.assertEqual(asyncio.run(self.routes.prompt_studio_prepare_main_prompt(request)), ({"prompt": "filmic forest"}, 200))
+        request.json.return_value = {"prompt": "dreamlike forest"}
+        self.assertEqual(asyncio.run(self.routes.prompt_studio_prepare_main_prompt(request))[1], 400)
+        self.assertEqual(self.nodes.KCPP_PromptSlot().get_prompt("cinematic forest")[0], "cinematic forest")
 
-    def test_seeded_native_cache_changes_when_rules_change(self):
-        before = self.nodes._llm_node_change_token(42)
+    def test_seeded_native_amplifier_reloads_main_rules(self):
+        node = self.nodes.KCPP_PromptAmplify()
+        before = node.IS_CHANGED(sampler_seed=42)
         self.save(("cat", "dog"))
-        self.assertNotEqual(before, self.nodes._llm_node_change_token(42))
-
-    def test_native_amplifier_repairs_and_does_not_return_unresolved_matches(self):
-        self.save(("dreamlike", ""))
-        arguments = dict(text="a forest", additional_instructions="", model_profile="General Natural Language",
+        self.assertNotEqual(before, node.IS_CHANGED(sampler_seed=42))
+        arguments = dict(text="a cat", additional_instructions="cat pattern", model_profile="General Natural Language",
             style_preset="None", style_modifier="", framing_preset="None", framing_modifier="",
             thinking_mode="Disabled", embellishment_level="None", kobold_url="http://localhost:5001",
             max_response_tokens=200, temperature=0.7, top_p=0.9, top_k=40, min_p=0.0, rep_pen=1.0,
             rep_pen_range=256, sampler_seed=42)
-        with mock.patch.object(self.nodes, "_generate_kcpp", side_effect=["A dreamlike forest", "A surreal forest"]):
-            self.assertEqual(self.nodes.KCPP_PromptAmplify().amplify(**arguments)[0], "A surreal forest")
-        with mock.patch.object(self.nodes, "_generate_kcpp", return_value="A dreamlike forest"):
-            with self.assertRaises(ValueError):
-                self.nodes.KCPP_PromptAmplify().amplify(**arguments)
-
-    def test_prompt_agent_candidate_is_checked_and_repaired(self):
-        self.save(("dreamlike", ""))
-        payload = {"phase": "architect", "goal": "A forest", "rubric": {
-            "summary": "A forest", "criteria": [{"id": "forest", "description": "Trees", "weight": 1, "hard": True}], "forbidden": []}}
-        with mock.patch.object(self.routes, "_generate_kcpp", side_effect=[
-            json.dumps({"prompt": "A dreamlike forest"}), json.dumps({"prompt": "A surreal forest"}),
-        ]):
-            self.assertEqual(self.routes._prompt_agent(payload)["candidate"]["prompt"], "A surreal forest")
+        with mock.patch.object(self.nodes, "_generate_kcpp", return_value="A dog on a cat patterned rug") as generate:
+            self.assertEqual(node.amplify(**arguments)[0], "A dog on a cat patterned rug")
+            self.assertIn("a dog", generate.call_args.args[0])
+            self.assertIn("cat pattern", generate.call_args.args[0])
 
 
 if __name__ == "__main__":

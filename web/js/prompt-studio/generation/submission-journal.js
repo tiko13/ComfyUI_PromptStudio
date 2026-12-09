@@ -11,6 +11,8 @@ export function createSubmissionJournal(product, collection, {
   const pending = new Map();
   let mutation = Date.now();
   const timestamp = entry => Number(entry?.updatedAt ?? entry?.updated_at ?? 0);
+  const outputs = entry => Boolean(entry?.images?.length || entry?.outputs?.length);
+  const accepted = entry => Boolean(entry?.promptId || entry?.prompt_id);
   const settled = entry => Boolean(entry?.promptId || entry?.prompt_id
     || ['complete', 'completed', 'error', 'cancelled'].includes(entry?.generationState || entry?.status));
   return {
@@ -22,9 +24,13 @@ export function createSubmissionJournal(product, collection, {
       const saved = await outbox.put(key, record);
       pending.set(key, saved || structuredClone(record));
     },
-    async restore(owners, loadOwner = async () => null) {
+    async restore(owners, loadOwner = async () => null, onRestore = () => {}, findStoredEntry = async () => null) {
       let changed = false;
-      for (const saved of await outbox.list()) {
+      const entries = outbox.keys
+        ? await Promise.all((await outbox.keys()).filter(key => key.startsWith(prefix)).map(key => outbox.get(key)))
+        : await outbox.list();
+      for (const saved of entries) {
+        if (!saved) continue;
         if (!saved.key.startsWith(prefix) || !saved.entry?.id || !saved.owner?.id) continue;
         pending.set(saved.key, saved);
         mutation = Math.max(mutation, Number(saved.mutation) || 0);
@@ -42,11 +48,24 @@ export function createSubmissionJournal(product, collection, {
         }
         owner[collection] ||= [];
         const index = owner[collection].findIndex(item => item.id === saved.entry.id);
-        const current = owner[collection][index];
-        if (current && (timestamp(current) > timestamp(saved.entry)
-          || (settled(current) && timestamp(current) === timestamp(saved.entry)))) continue;
+        const current = owner[collection][index] || await findStoredEntry(owner, saved.entry.id);
+        if (current) {
+          // A clock difference or later recovery attempt cannot turn an actual
+          // output back into queue intent. Prefer the completed copy on either side.
+          const keepCurrent = outputs(current) !== outputs(saved.entry) ? outputs(current)
+            : (accepted(current) && !settled(saved.entry)) || timestamp(current) > timestamp(saved.entry)
+              || (settled(current) && timestamp(current) === timestamp(saved.entry));
+          if (keepCurrent) {
+            if (index < 0) {
+              await outbox.acknowledge(saved.key, saved.mutation);
+              pending.delete(saved.key);
+            }
+            continue;
+          }
+        }
         if (index < 0) owner[collection].push(saved.entry);
         else owner[collection][index] = saved.entry;
+        onRestore(owner);
         changed = true;
       }
       return changed;
@@ -57,7 +76,9 @@ export function createSubmissionJournal(product, collection, {
           ?.find(item => item.id === saved.entry.id);
         // A save started before this checkpoint must not acknowledge it. Retain
         // same-tick records until a later save rather than risk early deletion.
-        if (!deletedIds.includes(saved.owner.id) && (!settled(entry) || timestamp(entry) <= timestamp(saved.entry))) continue;
+        if (!deletedIds.includes(saved.owner.id) && (!settled(entry) || timestamp(entry) < timestamp(saved.entry)
+          || (outputs(saved.entry) && !outputs(entry))
+          || (timestamp(entry) === timestamp(saved.entry) && !settled(saved.entry)))) continue;
         await outbox.acknowledge(key, saved.mutation);
         if (pending.get(key) === saved) pending.delete(key);
       }

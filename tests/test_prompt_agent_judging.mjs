@@ -1,7 +1,34 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {normalizePromptAgentEvaluation,normalizeConsultAgent,rankPromptAgentIterations,repeatedPromptAgentDefects,explainPromptAgentWinner} from '../web/js/prompt-studio/consult/model.js';
+import {normalizePromptAgentEvaluation,normalizeConsultAgent,rankPromptAgentIterations,repeatedPromptAgentDefects,explainPromptAgentWinner,normalizePromptAgentConversationContext,promptAgentHistory} from '../web/js/prompt-studio/consult/model.js';
+import {PROMPT_AGENT_MAX_CONTEXT_CHARS, PROMPT_AGENT_MAX_CONTEXT_MESSAGES} from '../web/js/prompt-studio/core/constants.js';
 const iteration=(id,score,pass=false)=>({id,index:Number(id.replace(/\D/g,''))||1,evaluation:{score,pass,confidence:.9,defects:[]}});
+
+test('a long Consult retains the saved run and recent turns in the next agent snapshot', () => {
+  const image = {filename:'winner.png', subfolder:'', type:'output'};
+  const agent = normalizeConsultAgent({
+    goal:'Find the blue vase', conversationContext:[{role:'assistant', text:'Stale snapshot'}],
+    feedback:[{text:'Use a red background'}], bestIterationId:'winner',
+    iterations:[{id:'winner', candidate:{prompt:'Blue vase on red'}, generation:{images:[image]}}],
+  });
+  const background = promptAgentHistory(agent);
+  assert.deepEqual(background[0].images, []);
+  const visual = promptAgentHistory(agent, {includeImages:true});
+  assert.deepEqual(visual[0].images.map(item => item.filename), ['winner.png']);
+  assert.match(visual[0].context.attached_images[0].label, /iteration 1/);
+  const history = Array.from({length:80}, (_, index) => ({
+    role:index % 2 ? 'assistant' : 'user', text:'Long discussion '.repeat(400) + index,
+  }));
+  const snapshot = normalizePromptAgentConversationContext(history, background);
+  assert.match(snapshot[0].text, /Use a red background/);
+  assert.match(snapshot[1].text, /Blue vase on red/);
+  assert.equal(snapshot.at(-1).text, history.at(-1).text);
+  assert.ok(snapshot.length <= PROMPT_AGENT_MAX_CONTEXT_MESSAGES);
+  assert.ok(snapshot.reduce((sum, item) => sum + item.text.length, 0) <= PROMPT_AGENT_MAX_CONTEXT_CHARS);
+  assert.deepEqual(normalizePromptAgentConversationContext(snapshot), snapshot);
+  assert.doesNotMatch(JSON.stringify(snapshot), /Stale snapshot/);
+  assert.deepEqual(promptAgentHistory(null), []);
+});
 
 test('stable candidate identity breaks exact ties independent of displayed order',()=>{
  const values=[iteration('c2',90),iteration('c1',90),iteration('c3',80,true)];

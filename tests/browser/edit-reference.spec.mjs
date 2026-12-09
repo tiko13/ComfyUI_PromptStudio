@@ -46,6 +46,7 @@ try {
   await page.locator('.promptstudio-compose').screenshot({path:resolve(root,`test-results/browser/edit-reference-${width}.png`)});
  }
  await page.setViewportSize({width:1440,height:1000});
+ await page.locator('#promptstudio-save-changes').click();
  await page.evaluate(async()=>{await window.refTest.state.chatSaveChain;});
  await page.reload();await page.waitForFunction(()=>window.studioReady);await activate();
  assert.equal(await tile.getAttribute('data-filled'),'true','Reference survives reload');

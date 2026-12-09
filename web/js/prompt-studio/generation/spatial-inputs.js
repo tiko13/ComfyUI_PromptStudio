@@ -87,6 +87,29 @@ export function spatialValue(chat, profile) {
   return value;
 }
 
+// Restore editor state from the generation, never from today's workflow defaults
+// or the source chat (which may have been edited since this image was made).
+export function spatialInputsFromSnapshot(snapshot, profile = {}) {
+  if (snapshot?.promptStudioSpatialInputs) return normalizeSpatialInput(snapshot.promptStudioSpatialInputs);
+  const output = snapshot?.output || {};
+  const savedProfile = {...profile, snapshot,
+    promptNodeId: Object.entries(output).find(([, node]) => node.class_type === "KCPP_PromptSlot")?.[0] || profile.promptNodeId};
+  const value = spatialDefaults(savedProfile);
+  for (const slot of namedStructureInputs(savedProfile)) {
+    let reference = output[slot.id].inputs.reference_json;
+    if (typeof reference === "string") {
+      try {reference = JSON.parse(reference);} catch {continue;}
+    }
+    if (!reference?.image?.filename) continue;
+    const guide = reference.guide || {};
+    value.guides[slot.key] = {image: reference.image, enabled: true, kind: guide.type,
+      input: guide.input, fit: guide.fit, invert: guide.invert};
+    value.alignment = guide.fit || "fit";
+  }
+  value.contract = spatialContractKey(savedProfile);
+  return normalizeSpatialInput(value);
+}
+
 // Repair pre-fix saved submissions without rebuilding their captured layout.
 export function normalizeSpatialSnapshot(snapshot) {
   for (const node of Object.values(snapshot.output || {})) {
@@ -100,18 +123,41 @@ export function normalizeSpatialSnapshot(snapshot) {
   }
 }
 
-export function applySpatialInputs(snapshot, profile, value) {
+export async function prepareSpatialInputs(snapshot, profile, value, api) {
+  const layout = normalizeSpatialInput(value);
+  const replacements = new Map();
+  if (layout.enabled && layout.elements.length && layoutBinding({...profile, snapshot})) {
+    const texts = [...new Set(layout.elements.flatMap(element => element.type === "text"
+      ? [element.description, element.text] : [element.description]).filter(Boolean))];
+    if (texts.length) {
+      const response = await api.fetchApi("/promptstudio/prompt-studio/prepare-layout-texts", {
+        method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({texts}),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not prepare layout prompts.");
+      if (!Array.isArray(result.texts) || result.texts.length !== texts.length || result.texts.some(t => typeof t !== "string")) {
+        throw new Error("Studio received an invalid layout prompt response.");
+      }
+      texts.forEach((text, index) => replacements.set(text, result.texts[index]));
+    }
+  }
+  applySpatialInputs(snapshot, profile, layout, replacements);
+}
+
+export function applySpatialInputs(snapshot, profile, value, replacements = new Map()) {
   const current = {...profile, snapshot}, binding = layoutBinding(current), slots = namedStructureInputs(current);
   if (!binding && !slots.length) return;
   const normalized = normalizeSpatialInput(value);
   if (normalized.contract && normalized.contract !== spatialContractKey(current)) throw new Error("Layout/map connections changed. Review and Apply the layout and control maps again.");
   const dimensions = spatialDimensions(snapshot.output[profile.promptNodeId]?.inputs);
-  if (binding && (dimensions.width % 16 || dimensions.height % 16)) throw new Error("MOSS layout dimensions must be multiples of 16. Adjust the resolution rounding setting.");
   const images = slots.map(s=>normalized.guides[s.key]).filter(g=>g?.enabled && g.image.width > 0 && g.image.height > 0).map(g=>g.image);
   if (images.some(img=>Math.abs(img.width/img.height-images[0].width/images[0].height) > .001)) throw new Error("Color and depth maps must have matching aspect ratios and framing. Crop the source maps to match before applying them.");
   const records = serializedWorkflowNodes(snapshot.workflow || {});
   if (binding) {
-    const elements = normalized.enabled ? normalized.elements : [];
+    const elements = normalized.enabled ? normalized.elements.map(e => ({
+      ...e, description: replacements.get(e.description) ?? e.description,
+      text: e.type === "text" ? (replacements.get(e.text) ?? e.text) : e.text,
+    })) : [];
     const boxes = snapshot.output[binding.boxesId].inputs;
     // API input arrays denote node links. Native list widgets require a value
     // wrapper, even when empty; keep raw arrays only in the canvas metadata.
@@ -144,4 +190,7 @@ export function applySpatialInputs(snapshot, profile, value) {
       if (Array.isArray(saved.widgets_values)) saved.widgets_values[2] = snapshot.output[slot.id].inputs.reference_json;
     }
   }
+  // Retain exact positions, stacking order, disabled maps and editor provenance
+  // alongside the executable graph, whose compiled inputs cannot retain them all.
+  snapshot.promptStudioSpatialInputs = normalized;
 }
