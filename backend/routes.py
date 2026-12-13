@@ -87,6 +87,8 @@ from .nodes import (
     _needs_expansion_retry,
     _select_expansion_candidate,
     _output_policy_warning,
+    _style_embellishment_level,
+    _style_uses_length_ceiling,
     _output_length_spec,
     _parse_chat_image_reference,
     _post_json,
@@ -264,6 +266,28 @@ def _comfyui_commit():
     return result.stdout.strip()
 
 
+class StudioUpdateConflict(RuntimeError):
+    pass
+
+
+def _check_studio_update_worktrees():
+    # Manager can stash tracked edits during Update All, even on a no-op fetch.
+    studio = Path(BASE_DIR)
+    for root in (studio, studio.parent / "PromptStudio_Video"):
+        if not (root / ".git").exists():
+            continue
+        result = _run_comfyui_update_command([
+            "git", "-C", str(root), "status", "--porcelain", "--untracked-files=no",
+        ])
+        if result.returncode:
+            raise RuntimeError(f"Could not check {root.name} for local edits. Update All stopped.")
+        if result.stdout.strip():
+            raise StudioUpdateConflict(
+                f"Update All stopped to protect uncommitted changes in {root.name}. "
+                "Commit or stash your tracked edits before updating custom nodes."
+            )
+
+
 def _update_comfyui_runtime():
     if not _COMFYUI_UPDATE_LOCK.acquire(blocking=False):
         raise RuntimeError("A Prompt Studio ComfyUI update is already running")
@@ -271,6 +295,7 @@ def _update_comfyui_runtime():
         if not os.path.isdir(os.path.join(COMFYUI_ROOT, ".git")):
             raise RuntimeError(f"ComfyUI Git repository was not found at {COMFYUI_ROOT}")
 
+        _check_studio_update_worktrees()
         before_commit = _comfyui_commit()
         steps = []
 
@@ -320,6 +345,9 @@ def _update_comfyui_runtime():
             ),
         })
 
+        # Core and package updates can take minutes. Check again before the
+        # frontend queues custom nodes with Manager.
+        _check_studio_update_worktrees()
         return {
             "success": all(step["success"] for step in steps),
             "updated": any(step["updated"] for step in steps),
@@ -4737,6 +4765,8 @@ def _revise(data):
             return current_prompt
         if intent_stage == "final":
             intent_metadata = _known_reference_final_intent(intent_metadata)
+    if intent_stage == "final":
+        embellishment_level = _style_embellishment_level(style_template, embellishment_level)
     default_max_response_tokens = int(
         profile.get("default_max_response_tokens") or DEFAULT_PROFILE["default_max_response_tokens"]
     )
@@ -4943,7 +4973,8 @@ def _revise(data):
     if mode in ("create_main", "revise_main"):
         return revised
     if mode in ("create", "render"):
-        warning = _output_policy_warning(revised, profile, target_output_length, embellishment_level)
+        warning = _output_policy_warning(revised, profile, target_output_length, embellishment_level,
+                                         ceiling=_style_uses_length_ceiling(style_template))
         warnings = data.setdefault("_promptstudio_warnings", [])
         if warning and isinstance(warnings, list) and warning not in warnings:
             warnings.append(warning)
@@ -6718,6 +6749,8 @@ async def prompt_studio_update_comfyui(request):
     try:
         result = await asyncio.to_thread(_update_comfyui_runtime)
         return web.json_response(result)
+    except StudioUpdateConflict as exc:
+        return web.json_response({"success": False, "error": str(exc)}, status=409)
     except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
         logging.exception("Prompt Studio could not update ComfyUI")
         return web.json_response({"success": False, "error": str(exc)}, status=500)

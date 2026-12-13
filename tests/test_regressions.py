@@ -1311,6 +1311,28 @@ class RegressionTests(unittest.TestCase):
         self.assertLess(update.index("PROMPTSTUDIO_COMFY_UPDATE_ENDPOINT"), update.index("MANAGER_UPDATE_ALL_ENDPOINTS"))
         self.assertLess(update.index("MANAGER_UPDATE_ALL_ENDPOINTS"), update.index("MANAGER_QUEUE_START_ENDPOINTS"))
 
+    def test_update_all_stops_before_pulling_if_either_studio_has_edits(self):
+        studio = Path(self.temp.name) / "ComfyUI_PromptStudio"
+        video = studio.parent / "PromptStudio_Video"
+        (studio / ".git").mkdir(parents=True)
+        video.mkdir()
+        (video / ".git").touch()  # Linked worktrees have a gitfile.
+        for root, changes in ((studio, " M config/defaults/styles.psc"), (video, "M  video/director.py")):
+            with self.subTest(root=root.name):
+                def status(command):
+                    self.assertEqual(command[:2], ["git", "-C"])
+                    self.assertEqual(command[3:], ["status", "--porcelain", "--untracked-files=no"])
+                    return mock.Mock(returncode=0, stdout=changes if Path(command[2]) == root else "")
+
+                with (
+                    mock.patch.object(self.routes, "BASE_DIR", str(studio)),
+                    mock.patch.object(self.routes, "COMFYUI_ROOT", str(studio)),
+                    mock.patch.object(self.routes, "_run_comfyui_update_command", side_effect=status),
+                ):
+                    data, code = asyncio.run(self.routes.prompt_studio_update_comfyui(None))
+                self.assertEqual(code, 409)
+                self.assertIn(root.name, data["error"])
+
     def test_comfyui_runtime_update_pulls_git_and_upgrades_required_packages(self):
         git_before = mock.Mock(returncode=0, stdout="before\n", stderr="")
         git_pull = mock.Mock(returncode=0, stdout="Updating before..after\n", stderr="")
@@ -1326,9 +1348,13 @@ class RegressionTests(unittest.TestCase):
             "_run_comfyui_update_command",
             side_effect=[git_before, git_pull, git_after, pip_update],
         ) as run:
-            with mock.patch.object(self.routes.os.path, "isdir", return_value=True):
+            with (
+                mock.patch.object(self.routes.os.path, "isdir", return_value=True),
+                mock.patch.object(self.routes, "_check_studio_update_worktrees") as check,
+            ):
                 result = self.routes._update_comfyui_runtime()
 
+        self.assertEqual(check.call_count, 2)
         self.assertTrue(result["success"])
         self.assertTrue(result["updated"])
         self.assertTrue(result["restart_required"])
@@ -1350,7 +1376,10 @@ class RegressionTests(unittest.TestCase):
             "_run_comfyui_update_command",
             side_effect=[git_before, git_pull, pip_update],
         ):
-            with mock.patch.object(self.routes.os.path, "isdir", return_value=True):
+            with (
+                mock.patch.object(self.routes.os.path, "isdir", return_value=True),
+                mock.patch.object(self.routes, "_check_studio_update_worktrees"),
+            ):
                 result = self.routes._update_comfyui_runtime()
 
         self.assertFalse(result["success"])
@@ -2178,6 +2207,21 @@ class RegressionTests(unittest.TestCase):
         rules = "\n".join(self.nodes._target_length_rule_lines(85, natural, "Maximum"))
         self.assertIn("about 85 words", rules)
         self.assertIn("replaces any earlier numeric length", rules)
+
+    def test_minimal_style_accepts_a_short_final_at_maximum(self):
+        source = "A violinist tunes a violin beside a rain-streaked station window."
+        payload = {"mode": "render", "style_preset": "Minimal", "embellishment_level": "Maximum",
+                   "target_output_length": 70, "revision": source, "_promptstudio_warnings": []}
+        with mock.patch.object(self.routes, "_generate_kcpp", return_value=source) as generate:
+            self.assertEqual(self.routes._revise(payload), source)
+        generate.assert_called_once()
+        request = generate.call_args.args[0]
+        self.assertIn("up to 70 words", request)
+        self.assertNotIn("must be visibly longer", request)
+        self.assertEqual(payload["_promptstudio_warnings"], [])
+        style = self.nodes._get_style_template("Minimal")
+        self.assertEqual(self.nodes._style_embellishment_level(style, "None"), "None")
+        self.assertEqual(self.nodes._style_embellishment_level({**style, "instruction": ""}, "Maximum"), "Maximum")
 
     def test_prompt_studio_main_revision_and_clean_render_are_separate_modes(self):
         additional_instructions = "Keep the language literal and resolve ambiguous pronouns from context."
@@ -3945,8 +3989,15 @@ class RegressionTests(unittest.TestCase):
         self.assertEqual(status, 200)
         style = next(item for item in data["style_templates"] if item["name"] == "Neutral")
         framing = next(item for item in data["framing_templates"] if item["name"] == "Selfie")
-        self.assertTrue(style["instruction"])
-        self.assertTrue(framing["instruction"])
+        for item, path in (
+            (style, self.nodes.STYLE_TEMPLATES_PATH),
+            (framing, self.nodes.FRAMING_TEMPLATES_PATH),
+        ):
+            catalog = json.loads(Path(path).read_text(encoding="utf-8"))["items"]
+            sections = next(row["instruction"] for row in catalog if row["name"] == item["name"])
+            self.assertEqual(item["instruction"], "\n".join(sections.values()))
+        self.assertEqual(data["style_templates"][0], {"name": "None", "instruction": ""})
+        self.assertEqual(data["framing_templates"][0], {"name": "None", "instruction": ""})
         self.assertEqual(data["styles"], [item["name"] for item in data["style_templates"]])
         self.assertEqual(data["framings"], [item["name"] for item in data["framing_templates"]])
         self.assertNotIn("additional_instruction_templates", data)
@@ -3964,6 +4015,43 @@ class RegressionTests(unittest.TestCase):
         self.assertEqual((natural_lengths["min"], natural_lengths["max"]), (20, 200))
         self.assertEqual(tag_lengths["unit"], "tags")
         self.assertEqual(tag_lengths["defaults"]["ultra maximum"], 32)
+
+    def test_custom_preset_saves_preserve_both_builtin_catalogs(self):
+        storage = Path(self.temp.name)
+        styles = storage / "styles.json"
+        framings = storage / "framing.json"
+        specs = {}
+        for category, path in (("additional_style_templates", styles), ("additional_framing_templates", framings)):
+            path.write_text('{"version":1,"items":[]}', encoding="utf-8")
+            spec = self.routes.MUTATION_CONFIG_SPECS[category]
+            builtin = storage / Path(spec["builtin_path"]).name
+            builtin.write_bytes(Path(spec["builtin_path"]).read_bytes())
+            specs[category] = {**spec, "path": str(path), "builtin_path": str(builtin)}
+
+        with (
+            mock.patch.dict(self.routes.MUTATION_CONFIG_SPECS, specs, clear=True),
+            mock.patch.multiple(self.nodes, STYLE_TEMPLATES_PATH=str(storage / "styles.psc"),
+                                FRAMING_TEMPLATES_PATH=str(storage / "framing.psc"),
+                                ADDITIONAL_STYLE_TEMPLATES_PATH=str(styles),
+                                ADDITIONAL_FRAMING_TEMPLATES_PATH=str(framings)),
+        ):
+            original_styles = self.nodes._load_style_templates()
+            original_framings = self.nodes._load_framing_templates()
+            self.assertIn("Candid Photography", [item["name"] for item in original_styles])
+            self.assertNotIn("Candid Unaware", [item["name"] for item in original_framings])
+            saved = self.routes._read_mutation_config()
+            for category in specs:
+                item = {"name": "Custom " + category, "instruction": "Keep the original gesture."}
+                saved = self.routes._update_mutation_config({
+                    "revision": saved["revision"], "category": category, "items": [item],
+                })
+                self.assertEqual(saved[category][0]["name"], item["name"])
+            for category, load, original in (
+                ("additional_style_templates", self.nodes._load_style_templates, original_styles),
+                ("additional_framing_templates", self.nodes._load_framing_templates, original_framings),
+            ):
+                added = {"name": "Custom " + category, "instruction": "Keep the original gesture."}
+                self.assertEqual(load(), [*original, added])
 
     def test_mutation_config_preserves_disabled_items_and_rejects_stale_saves(self):
         storage = Path(self.temp.name)

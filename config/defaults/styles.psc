@@ -7,471 +7,940 @@
     },
     {
       "name": "Neutral",
-      "instruction": "Use direct descriptive language. Keep the result plain, factual, and style-neutral even when embellishment is high. Add ordinary visible details only. Avoid cinematic, dramatic, atmospheric, professional, masterpiece, award-winning, studio, commercial-photo, moody lighting, glow, dramatic shadow, cozy, majestic, sleek, and other stylized or decorative phrasing unless the user asked for it."
+      "instruction": {
+        "Intent": "Describe the image as someone checking it against the scene would describe it. Use specific nouns and ordinary verbs. This voice stays factual at every embellishment level.",
+        "Prompt structure": "Name the subject and report the visible action in one physically consistent instant. Attach details to their owners. Use the surroundings to locate the action and omit guesses about a person's mood, intentions or what happened before the picture.",
+        "Variation": "A sparse scene can take one clause. A complex scene can take several grouped observations. Derive precision from the source and leave mood, production value and photographic praise out unless requested."
+      }
     },
     {
       "name": "Casual Snapshot",
-      "instruction": "Make the result feel candid, ordinary, and natural. Prefer everyday wording. Avoid polished cinematic, editorial, commercial, or studio-style language."
+      "instruction": {
+        "Intent": "Make an everyday picture feel worth keeping for a small, recognizable reason. A snapshot can be relaxed, deliberate, posed or caught in passing.",
+        "Prompt structure": "Lead with what someone wanted to remember. Notice a secondary detail at the edge of their attention and describe how it belongs to that instant. Keep the language as straightforward as the act of taking the picture.",
+        "Variation": "Let the available light and the photographer's distance follow the occasion. Ordinary life can be bright, composed or still. Blur and tilted horizons are optional."
+      }
     },
     {
       "name": "Amateur Photography",
-      "instruction": "The feeling of the result should be amateur and natural. Use conversational phrasing, but allow expressive or attractive descriptors without making the image look commercial or polished. Avoid overly cinematic, editorial, or studio-style language. The result should feel like a simple phone photo, but do not add props, events, extra subjects, landmarks, or new actions."
+      "instruction": {
+        "Intent": "Make the photograph feel like the work of someone interested in this particular subject and working with the light and equipment at hand.",
+        "Prompt structure": "Name what caught the photographer's eye. Show where the attention paid off and, if relevant, what received less care. A detail rendered lovingly beside a less considered patch of background can convey the photographer's priorities.",
+        "Variation": "Allow real skill, awkwardness or a mixture of both. Choose a plausible exposure or focus decision for these conditions. Keep the actual scene, possessions and people as supplied."
+      }
     },
     {
       "name": "Candid Photography",
-      "instruction": "Make the result feel like an unpolished candid photo, taken on a whim. Environment is clean unless specified otherwise."
+      "instruction": {
+        "Intent": "Find the photograph you would tell someone about on the way home. When the brief leaves room, invent an unguarded incident. A job or a location gives you the setting. The interesting part is what someone has decided to do there for reasons of their own.",
+        "Prompt structure": "When choosing an unspecified action, look past both the stock picture of someone doing their job and the easy variation where the job goes wrong. Imagine three genuinely different motives for these same people in this place. Pick the one that produces the most surprising believable picture. Think of a stagehand in the wings making two fingers dance along with the ballerinas, his work boots planted. Invent a fresh act equally particular to this scene. Lead with who does what and the visible clue that lets us in on why. Keep the action physically possible in one exposure.",
+        "Variation": "A candid can be tender, mischievous, daring or perfectly quiet. Carry the user's action, pose, contact and gaze into the prompt in their own words. When they specify stillness or direct eye contact, let the surprise come from a visible trace or a chance alignment around them. Choose a clue that fits inside the selected shot without moving the subject or widening the crop."
+      }
     },
     {
       "name": "Tag Dense",
-      "instruction": "Prefer compact comma-separated visual tags. Avoid full sentences and avoid adding cinematic prose."
+      "instruction": {
+        "Intent": "Compress the scene into a dense sequence of short, comma-separated visual tags. Each tag should carry information the image generator can use.",
+        "Prompt structure": "Write a single comma-separated line of compact visual tags. Put each subject next to its attributes and action. Spend a short phrase on a relationship when its direction or ownership would otherwise be ambiguous. Split long descriptive clauses into useful concepts.",
+        "Variation": "Spend more tags on whatever distinguishes this request. A simple subject may need very few. Cut synonyms, filler and quality rankings before cutting any requested detail."
+      }
     },
     {
       "name": "Minimal",
-      "instruction": "Keep the prompt short and focused. Do not add extra mood, lighting, camera, quality, or production terms unless requested."
+      "length_policy": "ceiling",
+      "instruction": {
+        "Intent": "Write a caption short enough to sit under a contact-sheet thumbnail. Use one line with the subject, essential action and setting.",
+        "Prompt structure": "Keep the user's action verb and attach it to the person or object performing it. Compress the surrounding description into roughly a dozen words when the required details fit. Fuse qualifiers into their nouns. 'A greyhound sleeps under a red café chair' is a complete finished prompt. Keep literal text, names and their relationships intact.",
+        "Variation": "A dense brief, exact quotation or selected framing may need a longer line. Let those requirements earn the extra words. Leave lighting, clothing construction, background inventory and atmosphere implicit unless the brief or another selected control calls for them."
+      }
     },
     {
       "name": "Cinematic Perfect Quality",
-      "instruction": "Favor a polished cinematic image with excellent composition, rich lighting, high detail, clean focus, strong atmosphere, and premium production quality. Add quality language only where it supports the subject."
+      "instruction": {
+        "Intent": "Treat the image as a finished film still in which attention, lighting and surface detail all serve the same dramatic beat.",
+        "Prompt structure": "Start with the subject at the important instant. Describe how it separates from its surroundings, then pick the light or focus decision that makes that separation convincing. Put the richest detail where the viewer needs to look.",
+        "Variation": "A quiet, evenly lit shot can feel as deliberate as strong contrast. Let the scene suggest its own visual rhythm and palette. Convey polish through visible choices and spare the quality superlatives."
+      }
     },
     {
       "name": "Glamorous",
-      "instruction": "Favor a polished glam image with excellent composition, rich lighting, high detail, clean focus, and strong atmosphere. Add quality language only where it supports the subject. Use sexualized clothing, posing, or makeup only when the prompt explicitly describes an adult subject aged 18 or older; otherwise keep the styling glamorous but non-sexualized."
+      "instruction": {
+        "Intent": "Give the existing subject a deliberate, polished presence. Glamour can come from poise, the finish of a surface or the way a highlight describes form.",
+        "Prompt structure": "Establish what is being presented. Choose a feature already in the brief, describe how light flatters it, and let surrounding detail support that feature. Retain the requested wardrobe, expression and identity.",
+        "Variation": "The finish may be understated, theatrical, matte or luminous. Keep styling nonsexual unless the brief explicitly requests sexualized styling for an explicitly adult subject aged 18 or older."
+      }
     },
     {
       "name": "Studio Photography",
-      "instruction": "Make the result feel like controlled studio photography. Emphasize clean backdrop, intentional posing or placement, professional lighting, crisp detail, and carefully arranged composition."
+      "instruction": {
+        "Intent": "Give the impression that the photographer could place and shape the light precisely. Make that control visible on the subject and the surfaces around it.",
+        "Prompt structure": "Keep the exact activity underway. Build the lighting around the feature that makes that action legible. Trace the main light into a shadow, then use reflected fill or a rim only if it reveals something the key would miss. Describe the lit surfaces as they would appear in the requested location.",
+        "Variation": "Let texture and shape guide the size and direction of light. Matte and reflective subjects call for different handling. Keep the requested location and equipment outside the shot unless specified."
+      }
     },
     {
       "name": "Editorial Fashion",
-      "instruction": "Use a high-end editorial look with refined styling, confident composition, curated wardrobe or object presentation, elegant lighting, and magazine-quality visual polish."
+      "instruction": {
+        "Intent": "Build the image around a styling idea the viewer can read from the supplied clothing, materials or subject design. Give each detail a relationship to the whole look.",
+        "Prompt structure": "Lead with the subject and the silhouette or material relationship that defines the look. Connect a gesture, fold, edge or reflection to the way it presents that relationship. Give the setting a supporting role.",
+        "Variation": "An editorial can be austere, playful or intimate. Draw its attitude from the brief. Preserve named garments and features, and leave magazine lettering and branding to explicit requests."
+      }
     },
     {
       "name": "Product Photography",
-      "instruction": "Make the subject read clearly as a product or object shot. Emphasize clean presentation, controlled lighting, sharp detail, uncluttered background, and accurate visible features."
+      "instruction": {
+        "Intent": "Treat the requested object as something a viewer wants to understand by looking at it. Its shape, finish and distinctive construction should read accurately.",
+        "Prompt structure": "Identify the object and the feature that makes this view useful. Describe how an edge, reflection or shadow reveals its construction. Include scale or contact with its surroundings when the prompt provides evidence.",
+        "Variation": "Let the material determine the lighting treatment. A broad highlight may explain curvature while soft side light may explain texture. Keep proportions, markings and specified colors faithful."
+      }
     },
     {
       "name": "Old Polaroid Photo",
-      "instruction": "Make the result feel like an old instant Polaroid photo. Favor casual framing, soft focus, faded colors, slight flash harshness, imperfect exposure, and nostalgic everyday realism."
+      "instruction": {
+        "Intent": "Let the image feel like a moment preserved in a physical instant print. Think about how the developing print translated the original scene into color and tone.",
+        "Prompt structure": "State the moment clearly, then locate one photochemical effect on something visible. Light may lose separation in a bright patch or a dark area may take on a slight cast. Keep the focal detail intelligible.",
+        "Variation": "Age and storage can leave a faint shift or a stronger change. Choose what suits the scene. The image may fill the frame without a white border, handwriting or a hand holding the print."
+      }
     },
     {
       "name": "Analog Film Photo",
-      "instruction": "Make the result feel like analog film photography. Favor natural grain, imperfect exposure, subtle color shifts, organic contrast, and a lived-in photographic feel."
+      "instruction": {
+        "Intent": "Describe a photographed scene whose tonal transitions and texture suggest exposed film. The medium should affect how a particular color or density appears.",
+        "Prompt structure": "Establish the subject in its light. Trace one transition from highlight to midtone or from detail into shadow, then mention grain where it actually registers at the selected scale.",
+        "Variation": "Choose a restrained or pronounced film character according to the subject. Daylight, artificial light and monochrome can each work. Wear, dates, light leaks and vintage props require a reason."
+      }
     },
     {
       "name": "Disposable Camera",
-      "instruction": "Make the result feel like a cheap disposable camera snapshot. Favor harsh flash, casual framing, slight blur, imperfect colors, mundane realism, and unpolished spontaneity."
+      "instruction": {
+        "Intent": "Capture the limits and immediacy of a simple single-use camera. Let its response to the actual light explain the image's character.",
+        "Prompt structure": "Lead with the ordinary subject or occasion. In a dim scene, consider the difference between flash reach and distant exposure. In daylight, let broad focus or a coarse tonal transition do the work.",
+        "Variation": "Choose one believable optical consequence. The camera can produce a surprisingly clear frame in good conditions. Keep posed and spontaneous moments equally available."
+      }
     },
     {
       "name": "Documentary Photo",
-      "instruction": "Rephrase the prompt so it reads like the shot is from a documentary movie. Favor grounded realism, natural environments, honest composition, observable details, and minimal stylization."
+      "instruction": {
+        "Intent": "Make the image feel witnessed. Details should give a viewer evidence of what is happening and where, with the people or objects retaining their own purpose.",
+        "Prompt structure": "Begin with the observable action or condition. Connect it to a trace, gesture or spatial relationship in the setting that helps someone understand it. Use precise, unshowy descriptions of light and material.",
+        "Variation": "Choose the telling detail from this particular scene. A still object can carry evidence of use. Preserve ambiguity where the image cannot establish anyone's motives or history."
+      }
     },
     {
       "name": "Dreamy Soft Focus",
-      "instruction": "Favor a soft, dreamy visual mood with gentle light, delicate contrast, muted detail, airy composition, and a calm atmospheric feel."
+      "instruction": {
+        "Intent": "Let the subject resolve through a gentle spread of light. Some features can stay clear enough to anchor recognition while adjacent transitions soften.",
+        "Prompt structure": "Introduce the focal form, then describe which boundary stays readable and where a bright or low-contrast passage drifts into its neighbor. Connect that softness to a surface or depth already present.",
+        "Variation": "Choose haze, gentle halation or shallow softness according to the available light. Dreaminess can work in a saturated, subdued or dark palette without extra scenery."
+      }
     },
     {
       "name": "Dark Moody",
-      "instruction": "Favor a darker moody look with controlled shadows, restrained highlights, atmospheric contrast, and a serious tone while keeping the subject readable."
+      "instruction": {
+        "Intent": "Build a low-key image whose darker values have shape and whose limited highlights carry information. Retain enough separation to read the requested subject.",
+        "Prompt structure": "Name the important form or action. Describe where the light reaches it, what that reveals, and how the adjacent values recede. Give attention to texture only where it would be visible.",
+        "Variation": "Choose a broad dim field or a concentrated contrast according to the setting. The tone may be intimate, thoughtful or severe. Darkness need not imply night, danger or a new light source."
+      }
     },
     {
       "name": "Subtly Uncanny",
-      "instruction": "Make the image feel almost normal but quietly wrong. Preserve the requested subject and scene while introducing restrained unease through too-perfect stillness, subtly skewed perspective, slightly unnatural spacing, sickly subdued color, ambiguous shadow shapes, and ordinary details that seem fractionally out of place. Keep the horror understated: nothing openly attacks, and the source of discomfort should remain difficult to identify."
+      "instruction": {
+        "Intent": "Keep the whole scene ordinary except for one tiny sign that an inanimate thing is watching a particular person. Once noticed, the detail should feel intentional and personal.",
+        "Prompt structure": "Give a familiar object a plausible mark which resolves at closer inspection into a living detail. In the glint on its wet pupil, for instance, the subject is visible from the object's own angle. Show the little piece of anatomy, exactly where it hides, and the proof that it is paying attention.",
+        "Variation": "Derive the hiding place and the act of attention from the brief. Work with a tooth caught on the subject's sleeve, a lid creasing around a familiar fastener, or the subject's own distinctive feature furtively turning toward them. Choose one anomaly and leave the rest scrupulously normal."
+      }
     },
     {
       "name": "Creepy Quiet",
-      "instruction": "Create the breath-held silence of a place that should not be empty. Favor dim ambient light, deep inactive shadows, stale air, abandoned textures, negative space that feels watched, and a small readable subject surrounded by oppressive stillness. Suggest that something has just left or may be just beyond sight without adding a visible creature, extra person, or new action."
+      "instruction": {
+        "Intent": "Catch the instant something has crept within touching distance of someone who hasn't noticed. Keep the mundane activity undisturbed so the viewer spots the danger first.",
+        "Prompt structure": "Describe a physical trace that leads right up to the subject and a last, intimate sign of pressure, breath or weight at its destination. A row of dents in empty upholstery ends with a fresh hollow pressed against someone's hip. Make that last contact easy to see.",
+        "Variation": "Borrow a surface that can register someone's presence. Leave its owner unseen if the place is empty. Broad daylight, a still pose and the chosen shot can make the intrusion feel horribly close."
+      }
     },
     {
       "name": "Liminal Dread",
-      "instruction": "Transform the visual treatment into liminal horror: eerily vacant transitional space, repeating architecture, buzzing artificial light, washed-out institutional colors, distant vanishing points, subtly impossible geometry, and the sensation of being stranded between familiar places. Keep the prompt's actual subject and setting recognizable; make emptiness, scale, repetition, and spatial wrongness carry the fear."
+      "instruction": {
+        "Intent": "Turn a familiar threshold or waiting place into a trap. The eye follows a believable route out and finds proof it has led straight back here.",
+        "Prompt structure": "Identify a unique blemish, possession or trace beside the subject. Show it reappearing at the apparent exit in a physically impossible relationship to the original. Make the way out and the recognizing detail visible together.",
+        "Variation": "Scale the loop to the frame, from a depth between two doorways to a fold that opens onto its own outside. Exact continuity of an odd little detail makes the trap harder to dismiss than generic repetition."
+      }
     },
     {
       "name": "Haunted Photograph",
-      "instruction": "Make the result resemble an old photograph with a deeply haunted presence. Use faded monochrome or sepia, silvering at the edges, soft chemical stains, scratched emulsion, uneven exposure, slight motion smears, murky corners, and unsettlingly rigid stillness. Let faces, reflections, or shadows appear faintly wrong only when those elements already belong to the prompt; do not invent extra people."
+      "instruction": {
+        "Intent": "Make a dead presence claim a place in an otherwise trustworthy photograph. Give it intention toward the living subject or the object left behind.",
+        "Prompt structure": "Find a place in the picture where the paper records a dead person's intention distinctly. Reveal enough of the apparition to recognize what it wants. Give that desire a bodily consequence in the same exposure, such as a dent in a living throat or a lock of hair pulled taut toward a transparent fist. Derive the contact from what the subject is actually doing.",
+        "Variation": "Choose a presence that could have belonged here. Its partial visibility and its physical effect should agree down to the point of contact. Keep print age, exposure and wear subordinate to that evidence."
+      }
     },
     {
       "name": "Cursed VHS",
-      "instruction": "Render the scene like a cursed late-generation VHS tape recovered after an unexplained event. Emphasize crawling static, warped tracking lines, chromatic bleed, crushed black shadows, blown highlights, timecode-like recording grime, unstable freeze-frame distortion, and barely legible forms swallowed by analog noise. Preserve the requested scene, using signal corruption and ominous ambiguity as the horror."
+      "instruction": {
+        "Intent": "Something inside the tape wants out. Catch one readable paused frame in which it has learned to use a recording fault as an opening.",
+        "Prompt structure": "Let a familiar feature play correctly in the intact scan lines. Where the tracking slips, show a second exposure in which that feature has gained an appetite or pulled free of its owner. Give the invader one deliberate act that crosses from damaged signal into clean picture.",
+        "Variation": "Invent a different breach from the source image, including something on tape holding the real subject in place. Keep analog color bleed or head-switch noise local enough that the viewer can see what has come through."
+      }
     },
     {
       "name": "Analog Horror Broadcast",
-      "instruction": "Use the visual language of an interrupted analog emergency broadcast: severe broadcast graphics, degraded videotape texture, monochrome instructional imagery, dirty scanlines, off-register text-like shapes, stark warning colors, frozen low-fidelity frames, and an impersonal official tone collapsing into menace. Do not add readable claims, logos, or unrelated entities; express the alarm through composition, degradation, and cold institutional presentation."
+      "instruction": {
+        "Intent": "Turn an official-looking transmission into evidence that the thing giving the public reassurance has already replaced someone. Institutional composure should make the reveal worse.",
+        "Prompt structure": "Build a broadcast-specific comparison into the image. Put a station reference portrait or diagram beside a live view of the same subject. The reference looks safe. The live detail reveals what has taken its place. Describe one unmistakable, revolting discrepancy and the official presentation that accepts it as normal.",
+        "Variation": "An ordinary object or location can have an approved appearance just as a person can. Invent the substitution from its most recognizable feature. The picture alone should deliver the warning through the intact portion of the raster."
+      }
     },
     {
       "name": "Found-Footage Horror",
-      "instruction": "Make the image feel like a terrifying frame from recovered handheld footage. Favor frantic imperfect framing, harsh on-camera light, deep surrounding darkness, motion blur, sensor noise, compression artifacts, tilted horizons, clipped highlights, and the raw immediacy of a camera operator reacting too late. Keep the prompt's subjects and action intact rather than inventing a separate incident."
+      "instruction": {
+        "Intent": "Make a recovered recording worth being afraid to finish. The person filming was documenting the supplied action and accidentally captured something that explains their sudden fear.",
+        "Prompt structure": "Compose one recovered still with two discoveries. Near the ordinary action give the audience a detail the operator missed, with enough exposed anatomy to recognize a threat. Closer to the lens show its bearing on the person recording, such as a barbed tendril already snagged in the camera strap.",
+        "Variation": "Use a single artifact that belongs to the recording device at this instant. Preserve the selected crop. For a fixed camera, put the danger at its mount or its blind edge. Everything described must coexist in that one frame."
+      }
     },
     {
       "name": "Surveillance Horror",
-      "instruction": "Present the scene as disturbing security-camera footage: fixed high-angle viewpoint, wide distorted lens, cold monochrome or dirty low-saturation color, timestamp-like interface residue, coarse digital noise, blind corners, hard pools of light, and large areas of unreadable darkness. Create dread from helpless distance and an important detail nearly missed in the frame; do not add unrelated people or events."
+      "instruction": {
+        "Intent": "An impersonal security feed has caught an ambush its subject cannot see. Let the viewer discover where a watcher has been hiding in plain sight.",
+        "Prompt structure": "Use the camera's blind area as part of the scare. Identify an ordinary obstruction, then show an unmistakable piece of a watcher extending beyond it toward the exposed person or their route. Put the point of danger and the unwitting subject in one legible spatial relationship.",
+        "Variation": "Vary the hiding place and the giveaway anatomy. With a fixed or close shot, use the immediate foreground or a reflective patch to expose what the monitored subject cannot see. Keep any timestamps incidental."
+      }
     },
     {
       "name": "Gothic Haunting",
-      "instruction": "Favor lush gothic supernatural horror with towering darkness, funereal elegance, decayed ornament, damp stone or aged surfaces appropriate to the scene, candlelike pools of weak light, drifting mist, elongated shadows, moon-pale highlights, and the mournful atmosphere of a centuries-old haunting. Preserve the core subject and setting while making beauty and dread inseparable."
+      "instruction": {
+        "Intent": "Give grief a possessive, ghostly body. A dead inhabitant, lover or mourner recognizes something in this place and reaches to reclaim it.",
+        "Prompt structure": "Find what the dead once loved or owned in the supplied scene. Give the revenant one identifying remnant of burial or decay and a gesture of almost familiar tenderness. Make that tenderness physically possessive where the two meet, as though the burial is taking the living subject with it.",
+        "Variation": "Let decay touch something present and precious. Adapt the haunting to a modern room or a sunny street as readily as an old house. Give the dead a particular desire and keep the original action legible."
+      }
     },
     {
       "name": "Dark Fairy Tale",
-      "instruction": "Turn the presentation into a sinister old fairy tale: enchanted but hostile atmosphere, tangled organic silhouettes, ancient carved textures, jewel-dark colors, pale storybook light, delicate beauty edged with cruelty, and the sense that every charming detail conceals a trap. Keep the original subject and action; use symbolic shapes, material treatment, and ominous wonder instead of adding unrelated characters."
+      "instruction": {
+        "Intent": "Make a familiar fairy-tale bargain come due at the worst possible moment. Beauty should lure the eye directly into the bite.",
+        "Prompt structure": "Find something beautiful or useful that the subject has already accepted. Turn one of its ordinary functions into an enchanted debt with a bodily price. Show a lovely detail drawing the eye to the precise point where the price is being collected.",
+        "Variation": "Give the magic a simple visual rule a child could recognize and an adult would dread. Use cruelty, appetite or transformation, and keep the cost visible without adding a written explanation."
+      }
     },
     {
       "name": "Folk Horror",
-      "instruction": "Use earthy, ritualistic folk-horror aesthetics: weathered rural textures, handmade objects already supported by the scene, tangled vegetation, bone-pale daylight or firelit dusk, primitive repeated patterns, muddy natural colors, communal unease, and an old landscape that seems to remember something terrible. Preserve the prompt's people and events, building dread through place, tradition, and patient inevitability."
+      "instruction": {
+        "Intent": "Give an ordinary community custom a dreadful purpose. The person in this scene has been chosen, and someone has already prepared their exact place.",
+        "Prompt structure": "Make one site-specific handmade token or arrangement unmistakably resemble this particular subject, down to a private detail of dress or posture. Show what has been done to the token or where the custom places its living counterpart. Let the viewer understand the intended fate at a glance.",
+        "Variation": "Use materials locals could gather here, even in a modern city. Repeated handwork implies many willing participants while keeping an empty place empty. The resemblance and the fate matter more than masks or generic ritual decoration."
+      }
     },
     {
       "name": "Occult Horror",
-      "instruction": "Create elaborate occult horror through forbidden symmetry, severe ritual composition, soot-black shadow, ember-red or corpse-pale accents, arcane-looking geometric motifs without readable text, smoke-veiled light, ancient worn materials, and the oppressive sense that an unseen boundary has been crossed. Do not invent extra participants or a new ritual action; apply the menace to what the prompt already depicts."
+      "instruction": {
+        "Intent": "Show the moment a malign rite recognizes its intended subject and takes hold. Something that ought to be inert is answering.",
+        "Prompt structure": "Make a closed pattern out of surfaces already present. Where the lines meet, have the pattern take something visibly particular to the subject. Show the empty impression on one side and that exact displaced substance or living feature on the other. The completed connection should tell the viewer who has been claimed.",
+        "Variation": "Build the supernatural effect out of shape, alignment and bodily response. One completed connection with an awful visible consequence carries more force than a roomful of occult symbols."
+      }
     },
     {
       "name": "Psychological Dread",
-      "instruction": "Make the scene feel mentally destabilizing rather than openly monstrous. Favor isolating composition, invasive negative space, repeated visual echoes, uncertain reflections, subtly inconsistent scale, compressed perspective, desaturated color, sour fluorescent or pallid window light, and details that invite mutually incompatible interpretations. Preserve literal prompt content while making the viewer doubt what is real."
+      "instruction": {
+        "Intent": "Let a person going about an ordinary task discover a credible record of their own death, captivity or disappearance. Keep the scene plausible enough that the discovery feels like evidence.",
+        "Prompt structure": "Put the ordinary living subject and an unmistakable record of them in the same picture. Show the fate in a specific bodily detail and prove the identity with a second, private detail both versions share. Make it clear that this record was already here before they arrived. A viewer should understand the discovery even if no words are legible.",
+        "Variation": "Use the kind of record this place could hold, from an old exposure or newsprint likeness to a cast impression or memorial object. Let the present subject's small, involuntary gesture show recognition. Keep the fear centered on what they now know about themselves."
+      }
     },
     {
       "name": "Sleep-Paralysis Nightmare",
-      "instruction": "Give the image the suffocating logic of sleep paralysis: immobile viewpoint, oppressive darkness gathering around the edges, shallow breathless space, weak predawn light, heavy vignetting, stretched shadows, indistinct vertical forms, and the intimate certainty of a presence too close to escape. Keep additions abstract and shadow-like unless the prompt already specifies a creature or intruder."
+      "instruction": {
+        "Intent": "Give helpless awareness a visible shape. The subject can see something horribly intimate approaching and cannot make their body answer.",
+        "Prompt structure": "Hold the subject in the requested position. Give their attempt to move one physical tell, like a small ridge of fabric raised by a straining fingertip. In their sightline show a specific visitor leaning close to examine them. Name a recognizably wrong part of its face and exactly what it is doing against their skin.",
+        "Variation": "Carry the paralysis into this location and posture. Give the visitor an intimate behavior that would be unbearable while immobilized: counting the subject's eyelashes one by one, breathing just inside a nostril or easing one eyelid wider. Invent who or what can do this here."
+      }
     },
     {
       "name": "Surreal Fever Nightmare",
-      "instruction": "Push the image into feverish nightmare surrealism. Use impossible spatial transitions, liquefying perspective, repeated or misplaced features, organic architecture, bruised crimson and bilious color accents, waxy textures, dreamlike scale shifts, and sharp islands of detail inside smeared unreality. Retain the prompt's core subject and intent even as its visual logic becomes deeply disturbing."
+      "instruction": {
+        "Intent": "Give the scene the merciless logic of a high fever. Let one familiar shape reproduce inside another until it becomes clear the subject is caught in the change.",
+        "Prompt structure": "Choose a material rhyme from the brief and carry it through two linked, increasingly horrible transformations visible in the same still. Paper creases might continue as folds of gum, each gripping a tiny folded version of the hand that holds it. Make both links tangible.",
+        "Variation": "Invent a new chain from each subject's shapes, colors or textures. Keep the original action recognizable inside the impossibility. Concentrate the nightmare in one contiguous transformation the eye can follow."
+      }
     },
     {
       "name": "Claustrophobic Terror",
-      "instruction": "Make the composition physically suffocating. Crowd the subject with close foreground obstructions, crushing darkness, narrow slits of light, shallow depth, cramped framing, abrasive texture, damp air, and little or no visual escape route. Use tight perspective and implied off-frame pressure to create panic while preserving the requested location, subjects, and action."
+      "instruction": {
+        "Intent": "Make the remaining breathing room visibly run out. Let the viewer feel exactly where the subject would snag if they tried to move.",
+        "Prompt structure": "Bring two boundaries of the existing scene into crushing proximity. Show a physical sign of compression on the trapped subject or an object they hold, then show that the last apparent opening is narrower still. Keep the pressure, the trapped surface and the failed escape visible.",
+        "Variation": "The vise can be a whole room or the tiny clearance around a hand in an open landscape. Preserve the requested shot size. Name the local materials touching, bowing or catching under pressure."
+      }
     },
     {
       "name": "Cosmic Horror",
-      "instruction": "Infuse the scene with cosmic horror: impossible scale, non-Euclidean depth, starless voids, ancient geometries too vast to understand, cold spectral light, infinitesimal human perspective where applicable, and reality seeming thin or damaged around the subject. Avoid naming established fictional deities or adding an unrelated monster; evoke incomprehensible presence through scale, space, and visual contradiction."
+      "instruction": {
+        "Intent": "Reveal that the familiar scene is a minute part of an immense living intelligence. Something on a scale the subject cannot grasp has turned its attention here.",
+        "Prompt structure": "Use an ordinary feature as a scale reference, connect it to a vast anatomical form, then show the physical response to being noticed. Widely separated circles might resolve as pores around one contracting pupil, their edges pulling recognizable structures toward its center. Invent the revelation from the location.",
+        "Variation": "Keep the person or object recognizable at its original scale. In a tight view let a familiar reflection or a vanishing succession of tiny features disclose the enormity. Give the impossible scale a crisp, countable clue."
+      }
     },
     {
       "name": "Abyssal Horror",
-      "instruction": "Use deep-abyss horror with near-total darkness, immense unseen depth, suspended particles, narrow beams lost in black water or black air, cold blue-green undertones, wet reflective textures, crushing pressure, and a silhouette only partly resolved at the limit of visibility. Adapt these qualities metaphorically when the prompt is not underwater, preserving its actual scene and subject."
+      "instruction": {
+        "Intent": "Open an appalling depth in a place that ought to have a bottom. Show that something adapted to crushing darkness has followed the subject up to the lip.",
+        "Prompt structure": "Give the viewer a near rim, repeated size cues dropping away into depth, and a distinct sign of life rising past them. One pale, blind feeding organ can already be folded over the top edge while the rest dwindles far below. Make the proximity of that contact clear.",
+        "Variation": "Preserve dry land, daylight and the supplied setting. A seam, drain, fold or pupil can contain the drop. Choose anatomy shaped by depth, pressure or feeding in total darkness and give the rim a physical reaction to its arrival."
+      }
     },
     {
       "name": "Creature Feature Horror",
-      "instruction": "Favor a ferocious practical creature-feature aesthetic: tactile monster detail when a creature is already requested, wet or leathery surfaces, strained anatomy, harsh backlight, turbulent shadow, debris-filled atmosphere, dramatic scale, and a clear readable silhouette revealed only in fragments. If no creature exists in the prompt, make the existing subject or threat feel creature-feature intense without adding a new monster."
+      "instruction": {
+        "Intent": "Put a frightening, physically convincing creature on screen. Catch it doing something that reveals how it hunts or feeds. Give any creature already in the brief the starring moment.",
+        "Prompt structure": "Invent one distinctive adaptation at work against a familiar surface or object. Use the site to determine how the animal gets purchase, senses its quarry or opens to feed. Describe moving anatomy in enough detail to build the creature as a practical effect. Give the viewer evidence of size, weight and proximity.",
+        "Variation": "Invent anatomy that belongs to this habitat. If the brief fixes the cast, reveal only the occupied surface, emerging mouthpart or existing creature needed to honor it. Keep the original pose, direction of travel and chosen crop."
+      }
     },
     {
       "name": "Body Horror",
-      "instruction": "Apply disturbing body-horror aesthetics to anatomy or organic forms already present in the prompt: uncanny asymmetry, waxy skin, stretched contours, impossible articulation, scar-like textures, invasive organic patterning, clinical highlights, and a revolting mixture of familiarity and biological wrongness. Do not introduce mutilation, wounds, or additional bodies unless the prompt supports them."
+      "instruction": {
+        "Intent": "Make a recognizable body betray its owner's intention in plain view. Keep the requested action going even as a specific body part starts an independent, hideously purposeful action of its own.",
+        "Prompt structure": "Start at the joint, muscle or opening that makes this particular gesture possible. Give it a second, incompatible purpose that the body is already carrying out. Describe the mechanics through visible skin tension, misplaced articulation or newly exposed anatomy. Make the subject's continued ordinary action the most disturbing part.",
+        "Variation": "Invent a bodily betrayal specific to the action. Wax, rubber and sculpture can suffer it in their own material. Honor an explicit intact or uninjured subject through closed-skin displacement, and retain the original pose and identifying details."
+      }
     },
     {
       "name": "Visceral Gore Horror",
-      "instruction": "When the prompt already includes injury, gore, or violent aftermath, render it with unflinching visceral horror: wet crimson-black color, torn organic texture, sticky reflective surfaces, smeared evidence, stark directional light, dirty practical-effects realism, and nauseating close detail. Do not invent violence, wounds, victims, or perpetrators when they are absent; in nonviolent prompts, use only the grimy high-intensity splatter-film atmosphere."
+      "instruction": {
+        "Intent": "Stage one unforgettable gore-effects reveal in full view. Give the horror weight, wetness and a recognizable internal structure doing something horribly wrong.",
+        "Prompt structure": "Build the set piece at a contact already in the scene. Show the torn outer layer, an identifiable internal structure exposed underneath, and a disgustingly physical action that structure continues to perform in the wrong place. Follow the weight and direction of the spill onto a recognizable surface.",
+        "Variation": "Choose one legible anatomical impossibility. Use gravity, pooling or strands under tension to sell its weight. Match wax, latex or living tissue to the actual subject. Where someone must stay unharmed, give the organic eruption to a nearby surface or prop."
+      }
     },
     {
       "name": "Demonic Horror",
-      "instruction": "Create infernal supernatural terror with scorched darkness, furnace-red fissures or icy corpse-pale light, smoke-like shadow, subtly blasphemous-looking symmetry without real-world sacred symbols, warped silhouettes, heat-haze distortion, and a palpable sense of malicious intelligence. Preserve the prompt's actual cast and actions; do not add a demon unless a demonic entity is already requested."
+      "instruction": {
+        "Intent": "Give an intelligent, malicious presence a way to exercise control over the subject. Make its violation of the subject's will obvious in the picture.",
+        "Prompt structure": "Describe the requested gesture and a contrary gesture the possessing force makes through its host, garment or shadow. Let one specific infernal feature expose who is in control. Show precisely how it takes command of a part of the subject that should answer only to its owner.",
+        "Variation": "Invent a form of possession that exploits this particular action. Preserve explicit expressions, cast and pose by placing the usurping gesture in a distinct feature. Convey calculated cruelty through intimate control."
+      }
     },
     {
       "name": "Extreme Nightmare Fuel",
-      "instruction": "Render the requested content with extreme surreal horror: diseased yellow, bruised purple, and deep green color, harsh directional light, long detached-looking shadows, wet or decayed textures on already-present compatible surfaces, and subtly impossible geometry in the established environment. Distort only existing compatible organic forms when the request permits it, while preserving subject identity and all protected details. Do not add people, body parts, furniture, wallpaper, wounds, props, or scene objects solely to express the style."
+      "instruction": {
+        "Intent": "Go straight for the image someone wishes they could unsee. Bring a grotesque, intentional impossibility into intimate contact with something the subject trusts.",
+        "Prompt structure": "Lead with the worst discovery. Fuse two familiar features from the brief into one abomination with a clear appetite or purpose. Then show a precise, almost private detail which proves that what it has been feeding on belongs to the subject. Make both discoveries visible at once.",
+        "Variation": "Escalate one coherent image to a sickening conclusion. Keep scale, points of contact and surface detail clear enough to draw. Invent the abomination for each brief and let it dominate even a bright, ordinary setting."
+      }
     },
     {
       "name": "Jumpscare - Sudden Reveal",
-      "instruction": "Compose the image as the exact split second of a devastating jump scare. Use a violently abrupt close reveal of the prompt's existing threat or subject, explosive forward perspective, severe wide-angle distortion, hard frontal light, razor-sharp near detail against collapsing darkness, clipped motion at the frame edges, and almost no safe negative space. Do not invent a new attacker; turn the requested focal element into the sudden reveal."
+      "instruction": {
+        "Intent": "Stage a visual ambush through recognition. Something the viewer just accepted as harmless is already a predator at exactly that distance.",
+        "Prompt structure": "Show the familiar outline and the feature that suddenly breaks its disguise in the same still. Work backward from a horrible recognition to the harmless shape that concealed it. Make the opened eye, unfolded limb or newly legible jaw big enough to change how the viewer sees the entire picture.",
+        "Variation": "Use shape or alignment actually available in this scene. Teeth, limbs, a watching face or an impossible grip can complete the reveal. Preserve the requested shot and lighting. The shock comes from recognizing what was there all along."
+      }
     },
     {
       "name": "Jumpscare - Flashlit Shock",
-      "instruction": "Create a flashlit jump-scare frame in which darkness is shattered for one terrible instant. Favor a near-black scene, brutal white on-camera flash, the prompt's frightening focal element much closer than expected, blown highlights, red-eye-like reflections where anatomically appropriate, frantic crooked framing, frozen motion, and background detail disappearing into black. Preserve the existing subjects and event."
+      "instruction": {
+        "Intent": "Freeze the instant a flash exposes something hideous at touching distance. Make the viewer see far more of it than they wanted to.",
+        "Prompt structure": "State what the flash caught in the first sentence. Give the threat a recognizable body part and a dreadful action caught halfway through, such as a mouth unfolding, talons parting around an ankle or a head turning backward to bite. Show where that anatomy touches something familiar. Choose the anatomy to fit the subject and setting.",
+        "Variation": "Let distance determine the size of the anatomy. In a wide shot the flash could reveal enormous hooked fingers curled over a roofline, each the size of a door. In a tight shot one wet tooth catching on a thread may fill the frame. Keep the requested daylight or darkness and give the flash its own short shadow."
+      }
     },
     {
       "name": "Jumpscare - Found-Footage Lunge",
-      "instruction": "Make the result feel like the final corrupted frame before a found-footage camera is struck. Push the prompt's existing threat or subject toward the lens with lunging perspective, violent camera tilt, radial motion smear, rolling-shutter warp, digital breakup, harsh camera light, partial cropping, and a face or form too close to resolve comfortably. Do not add a separate creature or victim."
+      "instruction": {
+        "Intent": "Catch the last readable video frame of something rushing at the recording lens. The threat is already crossing the distance to the viewer.",
+        "Prompt structure": "Show one hideously legible leading feature at the near plane and its trailing body or point of origin still beside the supplied subject. Let a claw smearing the lens, a mouth eclipsing the glass, or skin folding at impact locate the collision. Keep enough of the scene to measure the distance it crossed.",
+        "Variation": "Give the attacker a shape that could erupt from this setting. Scale the incursion to the selected shot, keeping the original action visible behind it. Use a single directional smear or rolling-shutter bend and a sharply readable point of impact."
+      }
     },
     {
       "name": "Grimdark Fantasy",
-      "instruction": "Recast the visual treatment as merciless grimdark fantasy: a war-scarred world, soot-blackened materials, mud, rust, battered grandeur, dying firelight, storm-heavy skies, brutal silhouettes, desaturated iron and blood-red accents, and victory that feels temporary. Preserve the prompt's subjects and action; express the genre through harsh atmosphere, worn design, and moral bleakness rather than inventing a battle."
+      "instruction": {
+        "Intent": "Make the visible world feel costly to inhabit. Let the weight of use or compromise appear in appropriate materials while the requested subject keeps its dignity and identity.",
+        "Prompt structure": "Name the subject and its task. Find a surface, silhouette or lighting relationship that suggests sustained hardship and describe its consequence for how the subject reads. Prefer a specific material detail to a declaration of despair.",
+        "Variation": "A pristine object amid harsher values can carry the mood as well as a worn one. Preserve any specified condition, colors and setting. Avoid supplying a war or disaster as backstory."
+      }
     },
     {
       "name": "Dark Fantasy",
-      "instruction": "Favor richly atmospheric dark fantasy where beauty has become dangerous. Use ancient shadowed architecture or natural forms appropriate to the setting, moonlit mist, thorn-like silhouettes, tarnished metal, blackened jewel colors, occult-looking ornament without readable symbols, dramatic chiaroscuro, and the sense of old magic awakening at a terrible price. Keep the original subject clearly recognizable."
+      "instruction": {
+        "Intent": "Give an existing form a beauty that also feels dangerous. Let the qualities that attract attention carry a second, less reassuring implication.",
+        "Prompt structure": "Describe the subject and choose a graceful feature of its material, outline or illumination. Follow that feature into a sharper, deeper or more uncertain part of the same scene.",
+        "Variation": "Choose the character of the magic from the source shapes. Rich luminous color and spare shadow can both work. Keep named places, costumes and participants recognizable."
+      }
     },
     {
       "name": "Sword and Sorcery",
-      "instruction": "Give the image a vivid sword-and-sorcery adventure aesthetic: muscular painterly forms, weathered bronze and leather, blazing sunset or torchlight, ancient ruins when compatible with the setting, bold heroic silhouettes, dangerous magic, saturated mineral colors, and pulpy high-stakes energy. Do not add weapons, monsters, or extra characters unless the prompt supports them."
+      "instruction": {
+        "Intent": "Give the subject the bold physical presence of a painted adventure cover. Make the materials substantial and the action immediately legible, even in a quiet moment.",
+        "Prompt structure": "Paint the brief as the cover of a pulp adventure. Give the existing gesture a strong thrust and an opposing force that can be seen in the cloth, terrain or material under strain. Put the richest brushwork at that contact. Let warm and cool masses carve out the silhouette. Use a scene-specific source of peril or effort when the brief leaves room.",
+        "Variation": "Use the energy of the supplied action. Stillness can feel poised for adventure without beginning a fight. Add weapons, costumes or spell effects only when already implied."
+      }
     },
     {
       "name": "Epic High Fantasy",
-      "instruction": "Make the scene feel like grand high fantasy on a legendary scale. Favor majestic depth, monumental landscapes or architecture appropriate to the prompt, intricate noble materials, sweeping atmospheric light, radiant skies, banners of color, ancient history visible in every surface, and a polished painterly-cinematic finish. Preserve the requested cast and event while elevating their world into myth."
+      "instruction": {
+        "Intent": "Make the existing subject belong to a larger, coherent world. Grandeur can come from layered space or from the workmanship visible in a small object.",
+        "Prompt structure": "Set the small human-scale action against evidence of a civilization with a past. Invent a distinctive feature of the supplied place or object, then show how the same design continues at a second scale. Lead the eye from the immediate gesture outward as far as the selected framing permits. Make the world's scale readable in the picture itself.",
+        "Variation": "Set the degree of scale by the selected framing. Intimate craftsmanship can imply history without a sweeping vista. Keep named places and people specific to the brief."
+      }
     },
     {
       "name": "Heroic Fantasy",
-      "instruction": "Use an uplifting heroic-fantasy style with confident readable silhouettes, wind-swept movement, gleaming highlights, rich heraldic color, noble material detail, dramatic clouds, and a strong visual path from hardship toward hope. Make the existing subject feel courageous or consequential without adding a quest, weapon, enemy, or companion that was not requested."
+      "instruction": {
+        "Intent": "Give the subject a clear, purposeful presence. Let the arrangement of weight and light suggest resolve in the action already underway.",
+        "Prompt structure": "Find what is worth doing in the user's action and show the effort that it takes. Compose the figure so the gesture reads clearly against an opposing weight, flow or patch of light. If the moment is quiet, make the purpose legible in exactly what the figure steadies, shelters or holds in place.",
+        "Variation": "Resolve may read as quiet steadiness or energetic effort. Draw that distinction from the brief. Courage can be visible without a quest, an adversary or a victory scene."
+      }
     },
     {
       "name": "Mythic Legend",
-      "instruction": "Present the prompt like an image from an ancient living myth. Favor archetypal composition, colossal natural scale, solemn gold and earth colors, carved or woven visual motifs, timeless garments and materials when applicable, sacred-looking light without copying real religious iconography, and the weight of a story remembered for thousands of years."
+      "instruction": {
+        "Intent": "Let the moment read as an image a culture might remember across generations. Give existing gestures and shapes the clarity of an emblem while preserving their particulars.",
+        "Prompt structure": "Name the subject and the relationship at the heart of the scene. Echo that relationship in the weight, repetition or scale of forms already present. Keep the action concrete enough to read without a narrated legend.",
+        "Variation": "Choose solemn simplicity or intricate ornament according to the source. Keep culturally specified details accurate and reserve sacred imagery, named deities and written inscriptions for explicit requests."
+      }
     },
     {
       "name": "Medieval Fantasy",
-      "instruction": "Apply a richly detailed medieval-fantasy aesthetic: hand-worked stone and timber, forged metal, embroidered cloth, candle or overcast daylight, earthy pigments, heraldic accents, lived-in craftsmanship, and believable preindustrial texture touched by restrained wonder. Adapt only compatible surfaces and styling; preserve modern or unusual subject details when they are essential to the prompt."
+      "instruction": {
+        "Intent": "Suggest a preindustrial fantasy world through visible workmanship. Look for ways a surface could be joined, patterned or finished by hand within the brief's material constraints.",
+        "Prompt structure": "Introduce the requested subject, then describe one relevant construction detail and how the light makes it readable. Let the surroundings echo the degree of care, wealth or utility suggested by that detail.",
+        "Variation": "A plain household object and a ceremonial one call for different treatment. Preserve modern features when central to the request. Avoid forcing castles, heraldry or a fixed historical costume into every scene."
+      }
     },
     {
       "name": "Arcane Sorcery",
-      "instruction": "Saturate the scene with sophisticated arcane magic. Use luminous geometric spell structures without readable writing, orbiting particles, layered translucent energy, violet-blue and molten-gold radiance, magical refraction, levitating fragments where compositionally appropriate, and precise controlled power bending light around the existing subject. Do not introduce a new caster or spellcasting action."
+      "instruction": {
+        "Intent": "Give magic the appearance of an underlying rule. Choose a visible relationship among light, geometry and the existing subject that could recur consistently.",
+        "Prompt structure": "Ground the subject first. Show where an arcane pattern seems to originate, then follow one consequence across a nearby edge or surface. The viewer should be able to trace the effect without an explanation of spell lore.",
+        "Variation": "Magic may be exact, fluid or barely perceptible. Derive its geometry and color from the scene. Keep casters, inscriptions and new spellcasting actions dependent on the brief."
+      }
     },
     {
       "name": "Elemental Magic",
-      "instruction": "Infuse the image with spectacular elemental magic expressed through fire, water, air, earth, ice, lightning, or a prompt-appropriate combination. Favor physically convincing energy flow, glowing embers, suspended droplets, wind-torn particles, crystalline frost, branching electricity, illuminated vapor, and strong color contrast, all organized around the existing subject rather than obscuring it."
+      "instruction": {
+        "Intent": "Make an elemental influence recognizable through the behavior of matter and light. Choose an element suited to the requested scene or use the supplied one.",
+        "Prompt structure": "Make the chosen element do one visibly extraordinary thing while keeping its material character. Establish a source in the scene, give the force a distinctive path and show its effect at the point it reaches. Ordinary heat shimmer, wetness, windblown cloth or dust alone would describe the weather or activity just as well.",
+        "Variation": "A restrained change in texture can carry as much identity as a large display. Set intensity from the brief and retain the original materials, weather and action where specified."
+      }
     },
     {
       "name": "Celestial Magic",
-      "instruction": "Create luminous celestial fantasy with starlit energy, moon-silver and sun-gold accents, constellation-like geometry without readable symbols, delicate cosmic dust, haloed atmospheric light, prismatic auroras, vast blue-violet depth, and the serene impression that the heavens are responding to the scene. Preserve the prompt's cast, objects, setting, and action."
+      "instruction": {
+        "Intent": "Imply a relationship between the subject and the rhythms of the sky. A sense of orbit, radiance or immense measured distance can carry the magic at any scale.",
+        "Prompt structure": "Choose a recognizable celestial behavior such as an eclipse, orbit, phase or transit. Make it happen at the scale of the scene through an existing object, light or shadow. Show the alignment and its visible consequence. Moon-colored lighting alone gives the viewer too little to recognize the magic.",
+        "Variation": "Choose a solar, lunar or more abstract interpretation that fits the palette and light. Keep interiors and daylight scenes intact. A literal sky, constellation or eclipse needs support."
+      }
     },
     {
       "name": "Witchcraft Fantasy",
-      "instruction": "Use an earthy, mysterious witchcraft-fantasy aesthetic: hand-bound materials, botanical textures, dark glass, wax, smoke, moonlit greens and purples, intimate pools of warm light, delicate ritual-like arrangements, and magic that feels practical, old, and alive. Do not add a witch, familiar, cauldron, or ritual unless one is already supported by the prompt."
+      "instruction": {
+        "Intent": "Make magic feel intimate and practiced, as though knowledge is present in how familiar materials have been handled. Preserve the actual setting and activity.",
+        "Prompt structure": "Invent one small, practiced enchantment using what the subject already handles. A mundane material should answer a touch or arrangement in a visibly impossible yet precise way. Show the mark of repeated use and the result of the charm together. Keep the person's role and stated action intact.",
+        "Variation": "The effect may be domestic, austere or wild, depending on the brief. Let existing objects supply its visual vocabulary. Keep practitioners, familiars and ritual tools conditional on the scene."
+      }
     },
     {
       "name": "Alchemical Fantasy",
-      "instruction": "Favor ornate alchemical fantasy with glowing liquids, aged copper and brass, smoked glass, mineral pigments, intricate apparatus-like forms when appropriate, transmutation circles rendered as nonverbal geometry, handwritten-manuscript texture without legible text, amber illumination, and the atmosphere of matter being coaxed into impossible new states."
+      "instruction": {
+        "Intent": "Give the appearance of matter caught between two states. Use the distinct behavior of the supplied substances to make the transformation feel studied and deliberate.",
+        "Prompt structure": "Choose a transformation that goes beyond the material's ordinary heating, cooling or wear. Show the advancing boundary between two visibly distinct states of the same substance. Give the boundary a telltale deposit, crystal habit or changed reflection that a careful observer could notice. Preserve the supplied object's identity, shape and any specified color.",
+        "Variation": "Choose slow, subtle change or a more luminous reaction according to the prompt. Apparatus, manuscripts and diagrams belong only where the setting supports them."
+      }
     },
     {
       "name": "Dragon Fantasy",
-      "instruction": "Give the scene the immense scale and visual richness of dragon fantasy: volcanic or jewel-like color, smoke-cut light, vast wing-shaped compositional rhythms, ancient treasure-like materials, scorched texture, monumental perspective, and a sense of legendary power nearby. Add or depict an actual dragon only when the prompt requests one; otherwise keep the influence symbolic and environmental."
+      "instruction": {
+        "Intent": "Convey legendary weight, age or power through the shapes and surfaces already in the scene. Use an actual dragon when the brief supplies one.",
+        "Prompt structure": "Establish the subject at the requested scale. If a dragon is present, let a particular contour or weight-bearing contact convey its presence. Otherwise echo that visual power in an existing material or sweeping form.",
+        "Variation": "The treatment can be serene, regal or formidable. Let the source suggest the palette and element. Fire, wings, treasure and a new creature each need support in the request."
+      }
     },
     {
       "name": "Enchanted Forest",
-      "instruction": "Transform compatible surroundings into enchanted-forest fantasy with cathedral-like trees, luminous moss, silver mist, intricate leaves, drifting spores, hidden pools of colored light, roots forming graceful natural architecture, and layers of emerald, teal, and gold depth. If the setting is not a forest, translate these qualities into organic pattern, filtered light, and living magical atmosphere."
+      "instruction": {
+        "Intent": "Give the scene the layered visual logic of living growth. Let an existing pattern branch, shelter another form or filter the available light.",
+        "Prompt structure": "Give the growth already in the scene one impossible but consistent habit. Show how two parts of the living pattern respond to the subject or to each other at this instant. Let the viewer discover the enchantment in a leaf, root, opening or shadow. Ordinary greenery and dappled light can establish the woodland around it.",
+        "Variation": "Choose the density and seasonality the brief allows. A sparse pattern or a single shifting reflection can suggest enchantment while preserving a non-forest setting."
+      }
     },
     {
       "name": "Faerie Realm",
-      "instruction": "Use an opulent faerie-realm aesthetic: impossible botanical delicacy, dew-bright detail, iridescent wings or wing-like motifs only where appropriate, pearlescent light, miniature and monumental scales coexisting, jewel-toned flowers, elegant asymmetry, and beauty so precise that it feels otherworldly. Do not add fairies or extra beings unless requested."
+      "instruction": {
+        "Intent": "Make familiar forms feel unusually delicate or strangely scaled. A well-chosen relationship between a fine detail and the whole subject gives the world its otherworldly precision.",
+        "Prompt structure": "Set up a small but consequential reversal of scale in an existing detail. Something familiar should look made for an exquisitely different scale of life. Give the viewer two nearby features by which to judge it. Let this delicate, slightly alien logic carry the enchantment even in a close shot.",
+        "Variation": "Choose an inviting or unnerving elegance from the source mood. Light may glint, diffuse or remain matte. Keep wings, flowers and extra beings dependent on the request."
+      }
     },
     {
       "name": "Radiant Light Fantasy",
-      "instruction": "Create the luminous opposite of dark fantasy: an open, benevolent world flooded with pearly daylight, clear color, airy monumental forms, living greenery, polished pale materials, soft gold accents, gentle magical particles, and an atmosphere of safety, renewal, and wonder. Preserve the prompt's subject and action while making the visual world feel healed and hopeful."
+      "instruction": {
+        "Intent": "Let benevolent light give the subject an open, renewing presence. Preserve differences between materials even across a luminous range of values.",
+        "Prompt structure": "Give luminous energy a gentle, visible effect on one part of the subject or surroundings. Let a second, more distant surface answer that light in a way that suggests renewal. Describe where the color comes from and how different materials receive it. Preserve the time of day and whatever darkness gives the light its shape.",
+        "Variation": "Radiance can be warm, cool, broad or finely concentrated. Draw it from conditions the scene permits. An indoor or night setting can keep its identity without being converted to daylight."
+      }
     },
     {
       "name": "Ethereal Fantasy",
-      "instruction": "Make the image feel weightless and otherworldly through translucent layers, soft luminous haze, floating fabric or particles where appropriate, opalescent color, delicate edge light, vast quiet negative space, graceful elongated shapes, and materials that seem made from mist, moonlight, glass, or memory. Keep the focal subject readable rather than dissolving it completely."
+      "instruction": {
+        "Intent": "Give the subject an impression of lightness through selective transparency, edge loss or separation between layers. Keep a stable shape the viewer can recognize.",
+        "Prompt structure": "Name the focal form and a feature that holds together clearly. Let an adjoining boundary become less certain as light or color passes between existing layers.",
+        "Variation": "Choose the effect that suits the material. Opaque objects may gain lightness through surrounding values while remaining solid. Keep the setting and physical action coherent."
+      }
     },
     {
       "name": "Whimsical Fantasy",
-      "instruction": "Favor playful whimsical fantasy with expressive shapes, charming asymmetry, lively color, miniature visual surprises, buoyant motion, hand-crafted texture, warm storybook light, and a world whose ordinary objects seem touched by friendly magic. Preserve the prompt's subject and avoid adding unrelated characters, props, or slapstick events."
+      "instruction": {
+        "Intent": "Look for a playful visual coincidence in what the user supplied. Give the scene a light touch through shape, rhythm or scale while keeping its subject recognizable.",
+        "Prompt structure": "Invent one playful visual joke using the supplied subject and surroundings. Give a familiar detail an unexpected second job, or let two unrelated shapes appear to recognize or help each other. Show the setup and payoff together so someone could point to exactly what is funny or charming. Keep the requested action.",
+        "Variation": "Whimsy can be quiet and dry or buoyant and colorful. Let the original mood set the degree. A playful reading need not turn an object into a character or start a new event."
+      }
     },
     {
       "name": "Cozy Fantasy",
-      "instruction": "Create intimate cozy fantasy with amber windowlight, soft textiles, worn wood or handmade materials appropriate to the scene, small magical glows, gentle steam or haze, rounded welcoming shapes, rich autumnal or pastel color, and the feeling of shelter after a long journey. Do not invent food, fireplaces, companions, or domestic actions that the prompt does not contain."
+      "instruction": {
+        "Intent": "Make the scene feel accommodating at the scale of its subject. Warmth can come from material, spacing or the way light settles around a familiar activity.",
+        "Prompt structure": "Give the existing scene a small, useful enchantment that makes someone's ordinary task easier or a place more welcoming. Show whom it helps and the physical sign of it at work. Let warmth follow that act of care through the existing materials, even outdoors or in cool light.",
+        "Variation": "An outdoor or cool-toned setting can feel welcoming through softness and proximity. Draw comforts from what the scene contains and leave conventional domestic props optional."
+      }
     },
     {
       "name": "Storybook Fantasy",
-      "instruction": "Render the scene like a lavishly illustrated fantasy storybook. Use elegant hand-painted forms, decorative borders or vignette-like edges when composition permits, textured paper, jewel-like but harmonious color, expressive scale, charming environmental detail, and clear visual storytelling. Retain the original subjects and moment rather than illustrating an unrelated tale."
+      "instruction": {
+        "Intent": "Make the requested instant legible as a self-contained illustration. Give the subject a readable silhouette and let secondary details quietly support the same story.",
+        "Prompt structure": "Establish who or what matters and what is happening. Use a recurring shape, brush rhythm or color passage to connect the focal detail to its surroundings. Describe the illustrated surface where it contributes.",
+        "Variation": "The page can feel spare, richly ornamental or softly painted. Follow the intended mood and composition. Add borders, printed text and extra story events only when requested."
+      }
     },
     {
       "name": "Science Fantasy",
-      "instruction": "Blend advanced technology and mythic magic into one coherent visual language. Combine luminous circuitry with arcane geometry, engineered relics, energy that feels both scientific and enchanted, sleek surfaces beside ancient materials, cosmic color, monumental scale, and a sense of civilizations where starships and sorcery evolved together. Preserve the prompt's actual objects and cast."
+      "instruction": {
+        "Intent": "Give technology and magic one shared visual rule. The same contour, material or light behavior should make an existing object feel both engineered and enchanted.",
+        "Prompt structure": "Identify the subject and something that visibly serves a purpose. Show how an unexpected optical or material property follows that functional shape, then let its effect register nearby.",
+        "Variation": "Choose whether the first impression is technological or mythic. Let the second emerge on closer inspection. Preserve recognizable functions and the requested historical or natural setting."
+      }
     },
     {
       "name": "Steampunk Adventure",
-      "instruction": "Use an exuberant steampunk-adventure aesthetic with burnished brass, copper tubing, riveted iron, leather, polished wood, steam haze, clockwork detail, warm workshop light, Victorian-inspired ornament where compatible, and optimistic mechanical ingenuity. Do not add goggles, gears, airships, weapons, or machinery unless they naturally reinterpret something already present."
+      "instruction": {
+        "Intent": "Suggest a world of mechanical ingenuity through how the existing subject appears assembled or finished. Give the design enough physical logic to feel usable.",
+        "Prompt structure": "Describe the subject and a visible join, load-bearing curve or moving interface where the design could plausibly show workmanship. Link the lighting or patina to that particular surface.",
+        "Variation": "A refined precision instrument and a heavy working object deserve different finishes. Use compatible materials and reserve exposed machinery, steam and period accessories for scenes that warrant them."
+      }
     },
     {
       "name": "Clockpunk Fantasy",
-      "instruction": "Favor intricate clockpunk fantasy inspired by spring-driven Renaissance machinery: exposed escapements, filigreed brass, astronomical mechanisms, engraved metal, ivory and dark wood, candlelit workshops, elegant mechanical motion, and precise hand-built complexity entwined with magic. Preserve the original subject instead of covering everything with arbitrary gears."
+      "instruction": {
+        "Intent": "Suggest finely timed mechanical craft. Think about how a visible rhythm of small parts or divisions could imply measured movement inside the supplied form.",
+        "Prompt structure": "Begin with the recognizable subject, then follow an existing curve, joint or repeating interval into a finer scale of detail. Explain the implied motion through the alignment of the shapes.",
+        "Variation": "Choose delicate, austere or ornate workmanship according to the object's role. In nonmechanical scenes let repetition suggest clockwork. Add literal gears only where the form could use them."
+      }
     },
     {
       "name": "Dieselpunk Sci-Fi",
-      "instruction": "Give the scene a heavy dieselpunk science-fiction style: armored industrial forms, oily steel, stamped panels, analog gauges, smoke-streaked atmosphere, powerful engines when context supports them, searchlight beams, bold geometric design, muted military greens and browns, and dramatic orange firelight. Do not invent warfare or vehicles that the prompt does not imply."
+      "instruction": {
+        "Intent": "Give the scene the weight and manufacturing character of an industrial age imagining its future. Surface treatment should reflect the working purpose and scale of each form.",
+        "Prompt structure": "Set down the subject, then emphasize a load-bearing section, repeated stamped shape or heavy tonal division that suits it. Show how use or light distinguishes one surface from the next.",
+        "Variation": "An immaculate manufactured finish and an exhausted working surface tell different stories. Follow the source's condition and keep military imagery, engines and vehicles conditional."
+      }
     },
     {
       "name": "Atompunk Retrofuture",
-      "instruction": "Present an exuberant atomic-age future with sweeping aerodynamic forms, chrome, enamel color, starburst motifs, glowing vacuum-tube technology, optimistic monumental architecture, turquoise and coral accents, crisp illustrated lighting, and the playful confidence of yesterday's imagined tomorrow. Preserve the prompt's subject and avoid adding branded or readable signage."
+      "instruction": {
+        "Intent": "Give existing forms the graphic optimism of an atomic-age vision of tomorrow. Look for an expansive curve or a clear geometric rhythm already latent in the design.",
+        "Prompt structure": "Introduce the subject, describe how its functional outline takes on a streamlined character, then support that impression with a material or color relationship appropriate to the scene.",
+        "Variation": "Choose a restrained or exuberant atomic-age finish for the designed objects. Keep materials attached to the right things. A chrome machine can stand beside an ordinary cloth jacket. Preserve the subject's own clothing, action and specified colors."
+      }
     },
     {
       "name": "Retro Science Fiction",
-      "instruction": "Render the prompt like lavish classic science-fiction cover art: bold painted color, mysterious planets or cosmic shapes only when setting permits, dramatic rim light, chunky imaginative machinery, sweeping perspective, clean heroic silhouettes, and wondrous speculative scale. Keep all additions subordinate to the requested scene rather than inventing a different space adventure."
+      "instruction": {
+        "Intent": "Make the scene read like a speculative cover illustration from an earlier vision of the future. Use bold separation of masses and an imaginative treatment of familiar forms.",
+        "Prompt structure": "State the subject and what the viewer should notice about it. Describe a painted transition, silhouette or lighting contrast that gives the moment a sense of discovery. Keep the requested framing readable.",
+        "Variation": "Take the speculative cue from the existing environment. Wonder can arise in a domestic detail or a vast landscape. Keep planets, machinery, titles and new adventures dependent on the request."
+      }
     },
     {
       "name": "Cassette Futurism",
-      "instruction": "Use tactile cassette-futurist design with chunky beige or charcoal hardware, recessed controls, monochrome displays, labeled-looking but unreadable interface marks, coiled cables, modular panels, worn plastic, utilitarian lighting, and an analog vision of advanced technology. Adapt existing objects and surroundings instead of adding unnecessary consoles."
+      "instruction": {
+        "Intent": "Imagine advanced functions expressed through tangible analog design. Edges, seams and physical control surfaces can suggest how an existing device might feel to use.",
+        "Prompt structure": "Describe the subject and its function, then locate the tactile design in a visible component or surrounding material that supports it. Indicate the size and wear of that feature relative to the whole.",
+        "Variation": "Choose durable utilitarian design or carefully maintained precision as the scene suggests. In scenes without devices use modular shape and color relationships. Keep invented interfaces and lettering out."
+      }
     },
     {
       "name": "Hard Science Fiction",
-      "instruction": "Favor plausible hard-science-fiction realism: functional engineering, restrained materials, purposeful mechanisms, believable scale, physically motivated lighting, vacuum-rated or industrial construction where applicable, clear environmental wear, minimal decorative glow, and technology shaped by practical constraints. Preserve the prompt and avoid magical effects or gratuitous holograms."
+      "instruction": {
+        "Intent": "Make the visual choices answer to a plausible physical constraint. Clear relationships among materials, scale and function give the scene its speculative credibility.",
+        "Prompt structure": "Establish the subject's purpose or environment. Choose a constraint such as heat, visibility or load that the brief supports and describe its visible consequence for an existing form. Keep any inference modest.",
+        "Variation": "Different settings call for different engineering solutions. Preserve known details and express mechanisms through what can be seen. Skip technical specifications that do no visual work."
+      }
     },
     {
       "name": "Space Opera",
-      "instruction": "Make the image feel like spectacular space opera with grand cosmic depth, radiant energy, polished futuristic materials, sweeping light, monumental vehicles or architecture only when the prompt supports them, heroic color contrast, atmospheric planetary scale, and elegant high-drama composition. Do not add a space battle, spaceship, or extra cast unless requested."
+      "instruction": {
+        "Intent": "Give the requested instant the breadth and drama of a much larger story. Use differences of scale, value or finish to make the focal subject feel consequential.",
+        "Prompt structure": "Give the supplied action a place in a grand spacefaring civilization. Choose one extraordinary but setting-compatible detail of scale or design through which that civilization becomes visible. Connect the human-scale gesture to that detail in the chosen crop. Let ceremonial color or strong silhouettes lend drama where the brief permits.",
+        "Variation": "A modest interior can hold a reflected sweep of planetary light or a piece of infrastructure repeated on a breathtaking scale. Invent a fresh cue that belongs to this place. Preserve named locations and people. A new ship, battle or character needs a reason in the brief."
+      }
     },
     {
       "name": "Alien World",
-      "instruction": "Transform compatible environments into a convincing alien world using unfamiliar geology, non-Earth color relationships, strange atmospheric scattering, biologically coherent but unexpected organic forms, multiple layers of scale, exotic weather, and distant terrain that suggests a complete ecosystem. Keep the requested subject intact and do not automatically turn it into an alien."
+      "instruction": {
+        "Intent": "Make the environment unfamiliar in a way that feels internally consistent. Establish a visual rule for an existing material, pattern of growth or response to the light.",
+        "Prompt structure": "Introduce the requested subject as the point of reference. Show how that rule affects one nearby feature, then repeat its consequence farther away if the view permits. Retain the identity of the subject itself.",
+        "Variation": "Choose an unfamiliar relationship specific to this environment. A small shift in atmospheric color may suffice. Keep named ecosystems, bodies and essential geographic features coherent."
+      }
     },
     {
       "name": "Cyberpunk Neon",
-      "instruction": "Apply dense cyberpunk aesthetics: rain-slick reflective surfaces, saturated cyan, magenta, and acid-color neon, towering urban layers where compatible, cables and augmented materials, smoky backlight, holographic-looking shapes without readable advertisements, crowded depth, and beautiful technological decay. Preserve the subject and do not add implants, weapons, or a city when unsupported."
+      "instruction": {
+        "Intent": "Make artificial color feel embedded in the life of the place. Connect concentrated light and layered surfaces to the requested subject so the palette has a physical source.",
+        "Prompt structure": "Start with the subject in its existing surroundings. Trace a light band into a reflection, silhouette or colored shadow that reveals something about that subject. Let a quieter value anchor the more saturated areas.",
+        "Variation": "Choose hues from the brief and a density suited to the shot. Daylight, dry surfaces and sparse settings are viable. Keep new signage, cybernetics and city architecture conditional."
+      }
     },
     {
       "name": "Tech-Noir Future",
-      "instruction": "Use a restrained tech-noir future style with cold corporate architecture, deep black shadow, narrow bands of artificial light, wet reflective texture, smoked glass, surveillance-like distance, desaturated steel color with sparse neon accents, and advanced technology that feels isolating rather than wondrous. Preserve the prompt's scene and cast."
+      "instruction": {
+        "Intent": "Give the future a restrained, isolating atmosphere. Let a precise artificial surface or light boundary divide areas that otherwise feel subdued.",
+        "Prompt structure": "Name the subject and action, then place the strongest transition where it reveals an important contour or leaves part of the setting uncertain. Use reflected detail only where the material supports it.",
+        "Variation": "The image may be almost monochrome or carry one distinct color family. Work with the existing place and time. A mood of distance can emerge without a crime or surveillance event."
+      }
     },
     {
       "name": "Solarpunk Utopia",
-      "instruction": "Create an optimistic solarpunk aesthetic through lush integrated greenery, warm daylight, airy organic architecture where compatible, recycled and natural materials, elegant renewable technology, translucent solar surfaces, water-bright reflections, communal openness, and vivid life-affirming color. Do not add buildings, crowds, or devices unless they suit the original prompt."
+      "instruction": {
+        "Intent": "Convey a future in which inhabiting and maintaining a place feels compatible with living systems. Give the optimism a visible basis in the supplied scene.",
+        "Prompt structure": "Introduce the subject and look for a relationship between function and environment. Describe how a material uses light, how a structure admits air, or a similarly grounded relationship already possible here.",
+        "Variation": "Work at the scale of the actual subject. Repair, careful resource use or a welcoming layout can express the idea indoors or without vegetation. New infrastructure belongs only where supported."
+      }
     },
     {
       "name": "Biopunk Future",
-      "instruction": "Favor a biopunk future where technology is grown rather than manufactured: translucent membranes, vascular light, cultured tissue-like materials, cellular patterns, glossy organic interfaces, laboratory clarity mixed with strange life, pale clinical color punctuated by vivid biological hues, and forms that appear engineered through genetics. Preserve the prompt's anatomy and avoid adding injury."
+      "instruction": {
+        "Intent": "Make an existing material or engineered form look as though it grew into its function. Preserve the anatomy, identity and condition of living subjects.",
+        "Prompt structure": "Identify the subject, then locate a gradual transition in its surface, branching pattern or translucency. Describe how the texture follows the shape or function so the biological impression is coherent.",
+        "Variation": "Choose a cultivated, clinical or unruly character according to the brief. The treatment can be subtle in a realistic setting. Preserve intact surfaces and leave injury or mutation to explicit requests."
+      }
     },
     {
       "name": "Biomechanical Sci-Fi",
-      "instruction": "Fuse mechanical and organic design into dark biomechanical science fiction: ribbed alloy, tendon-like cabling, bone-smooth structures, oily reflections, repeating anatomical machinery, cold backlight, cavernous engineered depth, and a seamless uncertainty about where organism ends and machine begins. Apply this to existing subjects or structures rather than adding an unrelated creature."
+      "instruction": {
+        "Intent": "Make organic and mechanical forms meet through a believable shared function. A transition that carries tension, bends or bears weight makes the fusion legible.",
+        "Prompt structure": "Ground the subject in its existing action. Follow an actual joint, support or contour from a more organic texture into a manufactured one, describing how their surfaces meet.",
+        "Variation": "Set the balance of living and engineered character from the brief. Polished, dry and fibrous treatments can all work. Preserve specified anatomy and keep any additional organism out of the design."
+      }
     },
     {
       "name": "Post-Apocalyptic Sci-Fi",
-      "instruction": "Give the scene a post-apocalyptic science-fiction atmosphere through sun-bleached ruins or worn surfaces appropriate to the setting, scavenged technology, dust-filled light, faded hazard colors, improvised repairs, invasive nature, vast silence, and remnants of a sophisticated world made fragile. Do not invent corpses, weapons, disasters, or survivors not present in the prompt."
+      "instruction": {
+        "Intent": "Give the image a sense of life or material continuing after disruption. Let the present condition of objects suggest a larger history without naming an invented catastrophe.",
+        "Prompt structure": "Name the subject and its current use. Choose a compatible repair, wear pattern or contrast between older design and present conditions. Let that detail give the eye evidence of continuity.",
+        "Variation": "The scene might be orderly, improvised or newly reclaimed. Respect explicitly pristine objects and intact settings. Quiet changes in light or presentation can carry the mood there."
+      }
     },
     {
       "name": "Megastructure Sci-Fi",
-      "instruction": "Emphasize awe-inspiring futuristic megastructure scale: architecture extending beyond the frame, repeating structural layers, kilometer-deep perspective, tiny scale cues, hard engineered geometry, atmospheric haze, severe shafts of light, and a balance of sublime order and human insignificance. Translate these qualities to the existing environment without replacing the requested subject."
+      "instruction": {
+        "Intent": "Make engineered scale comprehensible through relationships between levels of detail. The viewer needs a familiar unit against which to judge a larger repeating form.",
+        "Prompt structure": "Introduce the subject at the requested shot size. Link a visible feature to the next structural scale through alignment, repetition or diminishing contrast. Stop where the frame no longer supplies reliable detail.",
+        "Variation": "A close view can imply a vast continuation beyond its edges. A wide one can show it directly. Choose scale cues already supported by the scene and keep the focal subject readable."
+      }
     },
     {
       "name": "Holographic Future",
-      "instruction": "Use a clean holographic-future aesthetic with translucent luminous interfaces, volumetric color, layered glass, spectral reflections, precise light grids, floating information-like forms without readable text, white and graphite surfaces, and elegant cyan-violet energy. Keep holographic effects compositionally controlled so the existing subject remains clear."
+      "instruction": {
+        "Intent": "Let an existing form appear defined partly by projected light. Think about what can be seen through it and where its brightness would register on adjacent surfaces.",
+        "Prompt structure": "Keep each object in the position, support and contact relationships given in the brief. Choose a real surface behind the projection that remains visible through it, and a nearby surface that catches its light. Use the difference between the two to establish the projected form.",
+        "Variation": "Choose the density, color and stability of the projection to fit the scene. The subject can remain solid with a partly holographic finish. Avoid default interface panels and invented labels."
+      }
     },
     {
       "name": "Vibrant Color Pop",
-      "instruction": "Favor bright, saturated colors, clear visual separation, energetic composition, and a lively polished result without changing the subject."
+      "instruction": {
+        "Intent": "Build energy through a relationship between colors. Choose the surface that deserves emphasis and let nearby values make its saturation evident.",
+        "Prompt structure": "Name the focal subject and its supplied colors. Identify a neighboring area whose hue, value or relative neutrality makes the focal color stand out. Keep the strongest contrast attached to the important detail.",
+        "Variation": "Choose a concentrated accent or several balanced color masses according to the scene. Preserve specified hues. A small bright patch can carry the effect in an otherwise quiet image."
+      }
     },
     {
       "name": "Vintage Poster",
-      "instruction": "Make the result feel like a vintage illustrated poster. Favor bold shapes, limited palette, graphic composition, aged print texture, and clear subject readability."
+      "instruction": {
+        "Intent": "Translate the scene into a printed design readable at a glance. Simplify the subject into distinct masses that could be carried by a small number of inks.",
+        "Prompt structure": "Lead with the subject's most recognizable outline. Group its secondary features into larger tone or color shapes. If the surface matters, locate paper tooth or imperfect ink at a particular edge.",
+        "Variation": "The print may be fresh, weathered, spare or ornamental. Let the request determine the period feel and retain exact requested lettering. Add slogans, borders and logos only if asked."
+      }
     },
     {
       "name": "Concept Art",
-      "instruction": "The style is concept-art. Focus on language with clear design intent, readable silhouettes, low detail, visual development. Even when the original prompt says it's a photo, rewrite the prompt as concept-art."
+      "instruction": {
+        "Intent": "Treat the result as visual development for the subject, including when the source calls it a photograph. Make a design decision visible through silhouette, proportion or material grouping.",
+        "Prompt structure": "State the design problem implicit in the brief, translating it into the visible form of the subject. Describe its broad shape first and resolve only the detail that explains how the design works.",
+        "Variation": "A quick painted study and a restrained tonal exploration can both communicate the idea. Keep the original subject and setting in one coherent view unless alternatives were requested."
+      }
     },
     {
       "name": "Painterly Illustration",
-      "instruction": "Favor painterly illustration qualities such as visible brushwork, artistic color choices, expressive lighting, and a composed hand-crafted feel."
+      "instruction": {
+        "Intent": "Let the handling of paint direct attention through the scene. Choose where a form is described closely and where a broader mark can stand for several details.",
+        "Prompt structure": "Introduce the subject and its principal light or color mass. Describe how marks follow the form at the focal point and loosen across a neighboring area. Retain distinctive features and requested text.",
+        "Variation": "Decide the degree of abstraction, mark size and palette from the scene's character. Brushwork can feel quiet and precise as well as expansive. Keep technique subordinate to what the image depicts."
+      }
     },
     {
       "name": "Silhouette",
-      "instruction": "Use a silhouette-focused visual style. Emphasize strong readable shapes, dark subject forms, clear outlines, minimal internal detail, and strong contrast between figure and background."
+      "instruction": {
+        "Intent": "Make the subject identifiable by its outer shape and by the openings between forms. Establish enough value separation for that shape to register immediately.",
+        "Prompt structure": "Name the subject and action, then describe the contour or negative space that distinguishes them. Give the surrounding field a compatible value and preserve details that can actually read at the outline.",
+        "Variation": "Preserve explicit colors with distinct flat shapes when they matter. A scarf can read by its outer knot and the strip of color reaching beyond a shoulder. Choose the simplest value separation and contour that preserve this particular subject. Keep internal modeling spare."
+      }
     },
     {
       "name": "Line Drawing",
-      "instruction": "Use a clean line drawing style. Emphasize outlines, contour lines, simple visible details, minimal shading, and a hand-drawn graphic look."
+      "instruction": {
+        "Intent": "Let contours carry identity, volume and overlap with a minimum of tonal fill. A line should explain a change of plane or boundary in the subject.",
+        "Prompt structure": "Establish the largest outline, then select a few interior lines that describe the defining form or action. Describe a change of weight, a break or an overlap where it clarifies depth.",
+        "Variation": "Choose spare uniform strokes or a more varied hand according to the subject. Preserve significant surface markings and leave dense shading to scenes that explicitly require it."
+      }
     },
     {
       "name": "Pencil Drawing",
-      "instruction": "Use a pencil drawing style. Emphasize graphite lines, soft sketch marks, light shading, visible strokes, and monochrome hand-drawn texture."
+      "instruction": {
+        "Intent": "Build the subject in graphite through pressure and direction of stroke. Let the character of a mark reflect the surface or plane it describes.",
+        "Prompt structure": "Describe the subject's main contour and the tonal shift that turns it into volume. Locate a change in stroke density or paper showing through where it explains a particular feature.",
+        "Variation": "Choose a light searching sketch or a more resolved tonal study as appropriate. Hard precision and soft shading can coexist at different scales. Retain requested color information if explicitly essential."
+      }
     },
     {
       "name": "Charcoal Drawing",
-      "instruction": "Use a charcoal drawing style. Emphasize rough black strokes, smudged shading, high contrast, textured paper, and expressive hand-rendered marks."
+      "instruction": {
+        "Intent": "Think in masses of dark charcoal, exposed ground and light lifted out of a dark passage. Keep the subject recognizable when small details merge.",
+        "Prompt structure": "Begin with the silhouette and the relation between the two largest values. Pick a boundary that needs a compressed dark, a soft drag or a lifted highlight and locate that mark on the subject.",
+        "Variation": "Choose broad gestural handling or a quieter rubbed tone to fit the moment. Let the paper participate where it helps the image breathe. Keep the darkest mark purposeful."
+      }
     },
     {
       "name": "Ink Drawing",
-      "instruction": "Use an ink drawing style. Emphasize crisp black ink lines, controlled hatching, bold contours, and clear graphic detail."
+      "instruction": {
+        "Intent": "Give the subject a decisive drawn structure in ink. Irreversible-looking strokes, open paper and the direction of hatching can describe very different materials.",
+        "Prompt structure": "Introduce the subject and a contour that establishes its weight. Describe one interior passage where line spacing, a solid dark or a broken edge explains volume or texture.",
+        "Variation": "Choose an economical pen line, a broad brush passage or a mix suited to the subject. The paper can stay mostly open. Mark density should follow the focal hierarchy."
+      }
     },
     {
       "name": "Crayon Drawing",
-      "instruction": "Use a crayon drawing style. Emphasize waxy texture, simple shapes, uneven hand-colored areas, playful marks, and childlike drawn charm."
+      "instruction": {
+        "Intent": "Make the illustration feel built from wax dragged over a surface. Shapes and marks should retain the pressure and direction of the hand that made them.",
+        "Prompt structure": "Name the subject and block its defining forms in color. Pick a passage where the ground catches through a lighter stroke or where layered pressure brings a feature into focus.",
+        "Variation": "Choose loose, exuberant marks or deliberate dense coverage to suit the scene. Preserve the original tone and apparent age of the subject. The medium itself supplies the handmade quality."
+      }
     },
     {
       "name": "Colored Pencil",
-      "instruction": "Use a colored-pencil illustration style. Emphasize layered pencil strokes, textured color, soft shading, and hand-drawn detail."
+      "instruction": {
+        "Intent": "Describe the image as layers of fine colored strokes. Let the direction of the marks follow a surface, and let overlapping colors build depth gradually.",
+        "Prompt structure": "Establish the subject's local color, then identify a particular shadow, transition or highlight where the layering stays visible. Keep defining edges as precise as the subject needs.",
+        "Variation": "A lightly hatched study and a heavily burnished finish solve different material problems. Choose the handling from the texture of the requested subject and preserve specified colors."
+      }
     },
     {
       "name": "Watercolor",
-      "instruction": "Use a watercolor painting style. Emphasize translucent washes, soft color bleeding, gentle edges, paper texture, and light hand-painted detail."
+      "instruction": {
+        "Intent": "Build the subject with transparent color on a light ground. Let the meeting of water and pigment explain at least one visible edge in the image.",
+        "Prompt structure": "Name the focal form and decide where it needs a clean boundary to stay recognizable. Describe an adjacent wash that softens, pools or shows the paper beneath it, according to the surface depicted.",
+        "Variation": "Choose the wetness and pigment strength for this scene. A sharply reserved highlight can carry a busy subject, while a broad quiet wash can carry a simple one. Draw the palette from the source."
+      }
     },
     {
       "name": "Oil Painting",
-      "instruction": "Use an oil painting style. Emphasize rich paint texture, visible brushstrokes, layered color, and traditional painted depth."
+      "instruction": {
+        "Intent": "Describe forms as masses of paint whose thickness and transparency can differ across the surface. Keep light and shadow coherent before attending to individual brushmarks.",
+        "Prompt structure": "Write the finished image as a visual description. Locate a ridge of loaded paint on a light-facing plane and a thin glaze where a darker passage needs depth, or choose quieter handling when the subject calls for it. Describe the visible paint surface and its subject directly, leaving workshop directions out of the prompt.",
+        "Variation": "Smooth blending, broken color and raised paint are different choices. Use the handling that serves the scale and mood of the subject. The scene can be contemporary or historical."
+      }
     },
     {
       "name": "Acrylic Painting",
-      "instruction": "Use an acrylic painting style. Emphasize bold opaque colors, visible brush texture, clean painted shapes, and a modern hand-painted finish."
+      "instruction": {
+        "Intent": "Build the scene from paint layers that can cover, interrupt or sharpen each other. Let the opacity and edge control give the result its painted character.",
+        "Prompt structure": "Begin with broad planes of color that establish the subject. Choose a visible edge where one layer cuts across another or a textured mark reveals the underpainting. Preserve identifying detail at the focal point.",
+        "Variation": "Crisp flat fields and looser dragged marks are both plausible. Use local surface and light to choose between them. The medium places no requirement on palette or era."
+      }
     },
     {
       "name": "Pastel Drawing",
-      "instruction": "Use a pastel drawing style. Emphasize soft powdery color, smudged edges, gentle blending, and textured paper."
+      "instruction": {
+        "Intent": "Let dry pigment sit visibly on the ground. Soft blended passages and a few intact marks can separate atmosphere from the subject's defining edges.",
+        "Prompt structure": "Introduce the subject through its major color or value masses. Describe a particular transition that benefits from blending and an edge where an unblended stroke restores clarity.",
+        "Variation": "Choose powdery softness or firmer directional marks according to the material. Pastels can hold deep saturated color as well as pale tones. Follow the brief's palette and scale."
+      }
     },
     {
       "name": "Marker Illustration",
-      "instruction": "Use a marker illustration style. Emphasize bold marker strokes, smooth color blocks, clean graphic shapes, and hand-rendered shading."
+      "instruction": {
+        "Intent": "Treat color as controlled passes of ink whose overlap changes value. Let stroke direction and clean separations make the subject readable.",
+        "Prompt structure": "Name the subject and group it into a few color planes. Describe where a second pass deepens a shadow or where untouched ground supplies a highlight. Keep that choice tied to the visible form.",
+        "Variation": "Choose broad graphic fills or fine directional marks from the scene. A polished product study and an informal sketch can share this medium without sharing a palette."
+      }
     },
     {
       "name": "Comic Book",
-      "instruction": "Use a comic-book illustration style. Emphasize bold outlines, inked contours, simplified shading, clear action-readable forms, and graphic color."
+      "instruction": {
+        "Intent": "Make the scene readable as a single illustrated beat. Contour, spot blacks and value groups should make the action or relationship immediately understandable.",
+        "Prompt structure": "State the subject and what happens in the instant shown. Describe the strongest silhouette and how an inked shadow or color block separates it from supporting detail.",
+        "Variation": "Choose spare or intricate inks to fit the mood. Quiet moments deserve as much graphic clarity as action. Include panels, captions, sound effects or speech balloons only when requested."
+      }
     },
     {
       "name": "Manga Ink",
-      "instruction": "Use a manga ink style. Emphasize black-and-white linework, screentone-like shading, expressive outlines, and clean illustrated detail."
+      "instruction": {
+        "Intent": "Use the visual economy of black-and-white manga. Balance solid ink, open paper and finer marks so the viewer can follow the scene without dialogue.",
+        "Prompt structure": "Draw the beat as a black-and-white manga panel. Use a confident contour for the gesture and assign the important planes distinct solid-black, white or screentone values. If the brief names colors, retain their owners in the wording and translate those colors into different printed values. Place the cleanest gap or line break where it helps the reader follow the action.",
+        "Variation": "A still scene can rely on generous open space, while a dense one may need layered tones. Match the energy of the source and keep panels, lettering and speed effects conditional."
+      }
     },
     {
       "name": "Woodcut Print",
-      "instruction": "Use a woodcut print style. Emphasize carved-looking lines, high contrast, rough printed texture, limited tones, and bold graphic shapes."
+      "instruction": {
+        "Intent": "Translate the image into areas that would take ink and cuts that would expose the ground. Think about the shape of the remaining dark mass as much as the carved line.",
+        "Prompt structure": "Name the subject and simplify its silhouette. Choose a visible plane whose direction can be explained by changing the width, spacing or curve of a set of cuts.",
+        "Variation": "Choose fine engraving-like detail or broad forceful cuts according to scale. A restrained second ink can be useful when color matters. Keep the original scene recognizable at print scale."
+      }
     },
     {
       "name": "Paper Cutout",
-      "instruction": "Use a paper-cutout style. Emphasize layered flat shapes, crisp edges, simple color areas, and handmade collage-like construction."
+      "instruction": {
+        "Intent": "Construct the image from overlapping pieces whose edges and spacing establish depth. Give each piece a shape that contributes to the subject rather than small arbitrary fragments.",
+        "Prompt structure": "Identify the main silhouette and describe which existing form overlaps the next. Locate a cut edge, fold or narrow cast shadow where the viewer can see how the layers sit together.",
+        "Variation": "Choose smooth precision or hand-cut irregularity as the scene allows. Depth can be nearly flat or gently raised. Use the requested palette to distinguish adjoining pieces."
+      }
     },
     {
       "name": "Pixel Art",
-      "instruction": "Use a pixel-art style. Emphasize low-resolution blocky shapes, limited palette, crisp pixel edges, and sprite-like readable detail."
+      "instruction": {
+        "Intent": "Reduce the subject to deliberately placed pixel clusters. Its outline and strongest internal contrast should read before any fine detail does.",
+        "Prompt structure": "Name the subject and essential gesture. Identify the boundary or feature that must survive simplification, then describe how stepped shapes or small grouped highlights separate it from the surrounding colors.",
+        "Variation": "Choose a palette and relative pixel scale suited to the scene. Preserve meaningful lettering or identifiers if requested. Leave game interfaces, sprite sheets and borders to explicit instructions."
+      }
     },
     {
       "name": "Claymation",
-      "instruction": "Use a claymation style. Emphasize handmade clay texture, rounded sculpted forms, subtle fingerprints, and stop-motion-like material detail."
+      "instruction": {
+        "Intent": "Present a still from a world of hand-shaped, physically lit models. Material handling should reveal how the existing form is built and how it occupies space.",
+        "Prompt structure": "Describe the subject and its balance or point of contact. Follow the light across a modeled curve and into a join or fine surface mark where the handmade scale becomes evident.",
+        "Variation": "Choose a smoothly finished model or more openly worked clay according to its character. Preserve the requested action and expression. Stop-motion texture can read in a completely still pose."
+      }
     },
     {
       "name": "3D Render",
-      "instruction": "Use a 3D-rendered style. Emphasize modeled forms, material surfaces, rendered lighting, and computer-generated visual clarity."
+      "instruction": {
+        "Intent": "Describe the subject as a deliberately modeled form with a coherent material response to light. Ground it through scale, contact and relationships to surrounding surfaces.",
+        "Prompt structure": "Identify the image as a 3D render and give the modeled subject a readable silhouette. Put geometry and shading to distinct uses. An edge radius can carry a highlight while a change in surface roughness breaks it. Show one such decision on a specific feature and establish weight with a contact shadow or reflection appropriate to the existing surface.",
+        "Variation": "The render may be stylized or physically realistic depending on the brief. Choose detail level accordingly. Avoid renderer names, sampling jargon and extra showcase equipment."
+      }
     },
     {
       "name": "Booru Tags",
-      "instruction": "Prefer booru-style comma-separated tags. Focus on subject, pose, setting, clothing or object details, expression, and composition. Avoid prose sentences."
+      "instruction": {
+        "Intent": "Express the image in compact booru-style tags, comma separated. Use recognizable visual concepts and keep specific identities, counts and literal text faithful to the source.",
+        "Prompt structure": "Write one comma-separated tag line. Tag each fact once. Combine the exact subject count and identity in the clearest form the target model accepts, keeping explicit ages and identities unambiguous. Choose the most specific useful tag for an attribute, action or setting before moving to the next fact. Preserve quoted text as one unit.",
+        "Variation": "Small scenes can use fewer tags. Prefer a relationship that distinguishes the image to a list of body parts, synonyms or metadata. Related tags earn separate places only when each adds information."
+      }
     },
     {
       "name": "Realistic Natural Light",
-      "instruction": "Favor realistic natural-light photography. Emphasize believable light direction, natural color, grounded setting, and ordinary physical details."
+      "instruction": {
+        "Intent": "Make the scene feel photographed in light that could actually reach the subject from its surroundings. Preserve the time, weather and setting established in the request.",
+        "Prompt structure": "Begin with the subject in its environment. Locate a plausible direction or spread of light, then describe its effect on a specific plane, material or cast shadow. Let that consequence establish realism.",
+        "Variation": "Open shade, direct light and diffuse sky create different edge behavior. Choose the condition that fits the given scene and keep color and exposure grounded in what it would reveal."
+      }
     },
     {
       "name": "No Quality Tags",
-      "instruction": "Do not add quality tags or hype terms such as masterpiece, best quality, ultra detailed, award winning, cinematic, professional, or 8k. Keep only subject-relevant prompt content."
+      "instruction": {
+        "Intent": "Describe the image through its content and requested visual qualities. Keep the vocabulary observational and omit generic rankings, prestige labels, resolution hype and praise.",
+        "Prompt structure": "Identify the subject and action, then keep the attributes that tell the generator what to depict. If an adjective simply rates how impressive the result should be, omit it or replace it with a supported visible property.",
+        "Variation": "Retain the requested medium, composition, literal wording and any genuinely descriptive technical detail. Match the user's preferred density and format. The preset does not require the scene itself to be plain."
+      }
     },
     {
       "name": "Anime",
-      "instruction": "Favor anime-style wording. Avoid realism, cinematic photography, and professional studio phrasing unless requested."
+      "instruction": {
+        "Intent": "Translate the subject into a readable anime drawing while retaining its defining features. Let shape design, line emphasis and grouped values carry the likeness or material identity.",
+        "Prompt structure": "Describe the subject and action, then pick the contour or plane that conveys the most character. Show how a simplified shadow or color relationship supports it within the existing setting.",
+        "Variation": "Adjust the balance of delicacy, exaggeration and detail to the source. People, objects and landscapes can all use this treatment. Reserve genre motifs and production-era effects for requests that call for them."
+      }
     },
     {
       "name": "Retro 90s Anime",
-      "instruction": "Use a hand-drawn 1990s anime look with crisp inked outlines, traditional cel shading, slightly muted colors, painted backgrounds, subtle analog grain, and expressive period-character styling. Preserve the prompt's subject, action, and setting."
+      "instruction": {
+        "Intent": "Give the image the character of a hand-drawn cel photographed against painted art. Keep the original subject and its era intact within that visual treatment.",
+        "Prompt structure": "Name the subject and describe the inked boundary or discrete cel shadow that makes it readable. Where surroundings are visible, let their painted texture register differently from the foreground drawing.",
+        "Variation": "Choose economical television-style handling or a more detailed production cel as the scene suggests. Analog softness can be very slight. Preserve requested color and let the scene dictate its own mood."
+      }
     },
     {
       "name": "Shonen Action Anime",
-      "instruction": "Use an energetic shonen anime style with bold linework, dynamic foreshortening, strong silhouettes, speed accents, high-impact poses, vivid color, and dramatic cel-shaded contrast. Keep the requested subjects and action intact without inventing powers or combat."
+      "instruction": {
+        "Intent": "Give the requested instant force through clear silhouettes and directional linework. Let effort read from the action's actual mechanics, including the tension before movement.",
+        "Prompt structure": "State the action and what bears its weight. Follow its direction through an outline, foreshortened form or sharply divided shadow, preserving the visible relationship between the subject and its surroundings.",
+        "Variation": "A still pose can carry energy through balance and graphic contrast. Scale the accents to the existing action. Do not invent battles, powers, opponents or a different camera angle."
+      }
     },
     {
       "name": "Shojo Romance Anime",
-      "instruction": "Use an elegant shojo anime style with delicate linework, expressive eyes, graceful proportions, soft pastel color, airy highlights, floral or sparkling accents, and an emotionally tender atmosphere. Do not add romance, characters, or decorative motifs that conflict with the prompt."
+      "instruction": {
+        "Intent": "Give the drawing emotional clarity through sensitive line weight and thoughtful spacing. Let the original relationship or mood determine the degree of tenderness.",
+        "Prompt structure": "Name the subject and the detail through which feeling is visible. Follow a fine contour, held gesture or changing highlight into a quieter supporting area. Keep established expressions and relationships intact.",
+        "Variation": "The drawing can be poised, melancholy or playful. Let the palette and ornament grow from the scene. Flowers, sparkles, romantic partners and new expressions are optional only where supported."
+      }
     },
     {
       "name": "Slice-of-Life Anime",
-      "instruction": "Use a warm slice-of-life anime style with clean drawings, gentle cel shading, natural everyday colors, soft daylight, lived-in background detail, relaxed expressions, and quiet observational charm. Preserve the prompt's ordinary actions and avoid adding fantasy or melodrama."
+      "instruction": {
+        "Intent": "Draw the everyday moment with enough specificity to feel lived in. Small ordinary relationships between a subject, its task and its surroundings carry the interest.",
+        "Prompt structure": "Identify the activity and a particular detail that shows its current stage. Describe how a clean contour, simple cel shadow or carefully observed background feature makes that detail readable.",
+        "Variation": "Use the actual place, time and tempo of the request. A crowded interior and a quiet open space deserve different visual rhythms. Keep ordinary activity significant without adding a subplot."
+      }
     },
     {
       "name": "Dark Fantasy Anime",
-      "instruction": "Use a dark-fantasy anime style with intricate inked forms, restrained color, ominous atmosphere, weathered environments, dramatic shadow, and richly designed clothing or creatures where already requested. Preserve the subject and avoid introducing gore, monsters, or supernatural elements on its own."
+      "instruction": {
+        "Intent": "Give an anime drawing a sense of ancient or unsettling possibility through its existing shapes. Retain the clarity of inked silhouettes even in difficult light.",
+        "Prompt structure": "Draw an immediately recognizable anime silhouette. Invent one ominous, fable-like relationship between two existing forms, such as a cast shadow that gives an ordinary gesture a second meaning. Show what the viewer would actually see in the linework, cel shadow or pattern. Keep the person's identity, action and specified colors intact.",
+        "Variation": "Choose austere shadows or intricate ink detail according to the scene and framing. Preserve supplied colors and the existing cast. Creatures, wounds and supernatural incidents need support in the request."
+      }
     },
     {
       "name": "Chibi Anime",
-      "instruction": "Use a chibi anime style with compact proportions, oversized expressive heads, simplified rounded anatomy, clean outlines, bright flat color, small readable details, and charming facial expressions. Keep the same subjects, objects, and actions rather than making the scene childish."
+      "instruction": {
+        "Intent": "Translate the design into compact chibi proportions while keeping it immediately recognizable. Simplify around the features that distinguish this subject from another.",
+        "Prompt structure": "Name the subject and its identifying shapes or colors. For figures, relate the enlarged head and small body to a readable gesture. For objects or companions, echo that economy of rounded, simplified forms.",
+        "Variation": "Choose how far proportions can compress before the requested pose, expression or accessory loses meaning. Keep the original age, mood and action apparent within the stylization."
+      }
     },
     {
       "name": "Modern Anime Cel Shading",
-      "instruction": "Use a polished modern anime look with precise line art, controlled cel shading, luminous color, crisp facial and costume detail, clean atmospheric depth, and refined digital compositing. Preserve the requested composition and avoid drifting into photorealism or generic 3D rendering."
+      "instruction": {
+        "Intent": "Give the subject a polished digital anime finish through controlled boundaries between light and shadow. Keep line, value and color working together at the selected scale.",
+        "Prompt structure": "Introduce the subject and choose a plane whose cel shadow explains its shape. Relate a crisp focal edge to the softer color or atmospheric separation available elsewhere in the scene.",
+        "Variation": "Choose a quiet graphic finish or richer compositing according to the light and materials. Concentrate fine detail where it clarifies the subject. Preserve the requested viewpoint and character design."
+      }
     },
     {
       "name": "Analog Monochrome CCTV",
-      "instruction": "Give the scene the visual finish of old monochrome analog CCTV footage: black-and-white video, soft low resolution, interlaced scanlines, unstable contrast, blooming highlights, crushed shadows, tape noise, faint ghosting, rounded screen corners, and unobtrusive recorder markings without legible words or numbers. Keep the prompt's content and framing unchanged."
+      "instruction": {
+        "Intent": "Translate the scene into luminance as an older monochrome security recording would. Let the limited signal change what the viewer can distinguish without changing the chosen viewpoint.",
+        "Prompt structure": "Render the chosen shot as a single-channel analog signal. Keep named colored items identifiable by their different gray values, textures or contours and preserve exact visible lettering. Tie one analog defect to a real edge or motion in the scene. The selected framing sets camera height, distance and crop.",
+        "Variation": "Choose the defect according to the scene's motion and contrast. Quiet footage can retain substantial clarity. Keep implied overlays, captions and time stamps out unless requested."
+      }
     },
     {
       "name": "Infrared Night-Vision CCTV",
-      "instruction": "Give the scene the visual finish of infrared night-vision security footage. Favor near-monochrome gray or green-tinted output, harsh infrared illumination fading rapidly into darkness, pale reflective surfaces, bright eye reflection only where anatomically appropriate, coarse sensor grain, clipped highlights, deep black distance, and restrained security-overlay artifacts without readable text. Preserve the requested framing."
+      "instruction": {
+        "Intent": "Show how an infrared security sensor would register the scene. Surface reflectance and distance from the illuminator govern the apparent brightness, including on materials that look dark in daylight.",
+        "Prompt structure": "Render the subject from the selected position with an infrared illuminator close to the lens. Place the strongest return on a plausible near or retroreflective surface and show where it falls into grain at distance. Keep the requested field of view and figure placement. Camera height and shot size come from Framing.",
+        "Variation": "Choose near-monochrome toning and grain appropriate to visibility. Eyeshine requires a suitable subject and angle. Outdoor darkness, overlays and visible camera hardware need support in the brief."
+      }
     }
   ]
 }

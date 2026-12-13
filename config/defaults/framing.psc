@@ -7,135 +7,259 @@
     },
     {
       "name": "Selfie",
-      "instruction": "Show the selfie from the subject's front-facing phone-camera viewpoint, as the captured image itself. The subject is close to the lens and looks into it, with natural self-shot perspective and casual arm's-length framing. The viewer occupies the phone camera's position: do not show the subject from an outside observer's viewpoint, and do not add a visible phone, camera, selfie stick, mirror, or a separate photographer."
+      "instruction": {
+        "Intent": "Place the viewer at the subject's own front-facing phone lens. The picture fills the view as the captured selfie, with the subject close enough to have taken it.",
+        "Prompt structure": "Lead with the subject nearest the lens and how their gaze or attention relates to it. Describe the near-to-far size difference and only the portion of the setting visible beyond the subject.",
+        "Variation": "Choose height, arm's-length offset and crop to suit the subject's current activity. A direct selfie keeps the recording device, mirror and outside photographer out of view. Respect an explicitly requested expression or gaze."
+      }
     },
     {
       "name": "Mirror Selfie",
-      "instruction": "Frame the subject as a mirror selfie, with the subject visible through a mirror and the phone or camera plausibly part of the composition."
-    },
-    {
-      "name": "Candid Unaware",
-      "instruction": "Frame the scene as if the subject is not posing and is unaware of being photographed. Choose one of the following: 1. Subject might be doing an activity normal to the prompt environment; do not use 'normal activity', invent an activity that is natural for the environment subject is in 2. Subject is moving somewhere 3. Subject is captured in a random moment in time. - Prefer natural body language and an off-center composition. Subject does not look at the camera. This framing changes only pose, viewpoint, and composition; do not add props, events, extra subjects, landmarks, or new actions. Avoid environment or furniture damage or wear unless requested."
+      "instruction": {
+        "Intent": "Show the subject's reflected self-portrait. Establish which details belong to the reflection and how the recording device could occupy that same reflected space.",
+        "Prompt structure": "Describe the subject as seen in the mirror, then place the device relative to a recognizable part of the reflection. Mention a mirror boundary or reflected background when it helps the reader understand the geometry.",
+        "Variation": "Use the crop and device position that suit the requested pose. A face may be fully visible or partly occluded as the brief allows. Keep one coherent subject and avoid counting the reflection as another person."
+      }
     },
     {
       "name": "Close-Up Portrait",
-      "instruction": "Frame the subject as a close-up of the face and expression only. Ignore things that are not visible from this angle, such as clothes that should not be visible etc"
+      "instruction": {
+        "Intent": "Bring the viewer close enough for the face and expression to carry the image. Keep the prompt's emphasis on features that actually fit inside a facial crop.",
+        "Prompt structure": "Identify the subject and the expression or facial detail that matters most. Describe its relationship to another visible feature, then let an edge of the face or a small area beyond it establish the crop.",
+        "Variation": "Choose orientation and headroom for the particular face and expression. A quiet expression needs no exaggerated emotion. Leave full outfits, off-frame gestures and distant setting detail outside the description."
+      }
     },
     {
       "name": "Medium Shot",
-      "instruction": "Frame the subject from roughly the waist or torso up, balancing the subject with some surrounding context."
+      "instruction": {
+        "Intent": "Let the subject's upper body and immediate surroundings share the frame. The viewer should be able to read a gesture in relation to the torso or the space directly beside it.",
+        "Prompt structure": "Start with the subject and the action visible above a roughly waist- or torso-level crop. Describe a relationship within reach, then include just enough setting to place that action. Adapt the equivalent crop to nonhuman forms.",
+        "Variation": "Set the lower edge where the requested gesture reads naturally. Vary angle and lateral placement with the scene. Describe the visible part of an outfit or object without inventorying what falls below the frame."
+      }
     },
     {
       "name": "Full Body",
-      "instruction": "Frame the whole subject from head to toe, keeping the body clearly visible within the scene."
+      "instruction": {
+        "Intent": "Show the entire figure from head to toe or the full extent of a nonhuman subject. Make its stance, balance and relationship to the supporting surface readable.",
+        "Prompt structure": "Set the frame edges outside the actual outline of the figure, including feet or the seated, reclining or nonhuman equivalent. Ground the subject through the contact carrying its weight. Take each limb position and held object from the requested action. Fit the frame to that pose without adding a gesture to fill the margins.",
+        "Variation": "Let the actual action determine the margin around the subject. A seated, reclining or airborne figure can still be shown whole. Keep the pose and environment supplied by the brief."
+      }
     },
     {
       "name": "Wide Shot",
-      "instruction": "Use a wide composition that shows the subject within a larger environment, with the setting clearly visible."
+      "instruction": {
+        "Intent": "Give the subject a readable place within a substantial part of its environment. Both the action and its spatial context should be visible at a glance.",
+        "Prompt structure": "Move the viewer far enough back to read the subject and a substantial stretch of its surroundings together. Preserve distances between the subject and nearby people or objects. Use an existing foreground-to-background relationship to establish the camera's distance.",
+        "Variation": "Choose where the eye enters the scene according to its layout. A wide shot can feel intimate or expansive. Keep the location specific and leave facial microdetail to closer framings."
+      }
     },
     {
       "name": "Extreme Wide Shot",
-      "instruction": "Use a very wide composition where the environment dominates and the subject appears small within the scene."
+      "instruction": {
+        "Intent": "Let the environment occupy most of the picture. The subject remains a small but locatable presence whose scale changes how the viewer reads the surroundings.",
+        "Prompt structure": "Establish the large shapes or distances first. Place the subject against a specific area of contrasting value, repeated scale or open space and describe its action through a readable silhouette.",
+        "Variation": "Use whatever establishes scale in this setting, including an interior. Preserve a clear point of interest without adding landmarks, crowds or tiny details the distant viewpoint cannot resolve."
+      }
     },
     {
       "name": "Overhead View",
-      "instruction": "Frame the scene from above, looking down at the subject and environment."
+      "instruction": {
+        "Intent": "Look straight down onto the scene. Orientation and spacing across the image plane matter more here than a horizon or a front elevation.",
+        "Prompt structure": "Place the camera vertically above the action. Identify the first surfaces its sightline meets, such as a crown, shoulder tops or the upper face of a held object. Lower surfaces appear only where those nearer forms leave a clear line of sight. Place the subject and surrounding edges on the ground plane without a visible horizon.",
+        "Variation": "Rotate or offset the arrangement according to the subject's layout. Keep shadows consistent with the scene's light. A top-down angle can reveal order or asymmetry without turning the scene into a diagram."
+      }
     },
     {
       "name": "Low Angle",
-      "instruction": "Frame the subject from a low angle viewpoint, viewed from below."
+      "instruction": {
+        "Intent": "Place the viewpoint below the subject's important features and direct it upward. Make the height perceptible through which surfaces, overlaps and boundaries become visible.",
+        "Prompt structure": "Lead with the subject and the near contour seen from below. Relate it to a farther feature or an existing background form higher in the frame. Keep the action and orientation coherent.",
+        "Variation": "Choose a slight or steep angle to fit the space. The effect can suggest vulnerability, intimacy or scale without prescribing a mood. Retain the requested shot distance."
+      }
     },
     {
       "name": "High Angle",
-      "instruction": "Frame the subject from a high viewpoint looking downward, making the scene feel observed from above."
+      "instruction": {
+        "Intent": "Observe from an elevated, downward-looking oblique angle. Keep some side or front surfaces readable along with the tops exposed by the higher position.",
+        "Prompt structure": "Establish where the subject sits below the viewpoint. Relate the visible upper plane to the ground or an adjacent form, then locate the requested action within that footprint.",
+        "Variation": "Choose height, offset and downward slope according to the scene. A restrained elevation can clarify relationships in a small space. Preserve the subject's actual stature and pose."
+      }
     },
     {
       "name": "Three-Quarter View",
-      "instruction": "Frame the subject from a three-quarter angle rather than directly front-on, showing depth and side detail."
+      "instruction": {
+        "Intent": "Choose an oblique view in which the front and one side of the subject read together. Their unequal widths give the form depth and establish its direction.",
+        "Prompt structure": "Move the viewpoint around the subject until the front and one side are visible in unequal proportions. Keep the subject oriented toward the same activity. Follow a feature from the broad near plane around the receding contour and describe which farther features it conceals.",
+        "Variation": "Choose left or right according to identifying details, light or movement. The turn can be shallow or pronounced while both planes remain visible. A new pose is optional only if the brief leaves it open."
+      }
     },
     {
       "name": "Side View",
-      "instruction": "Frame the subject primarily from the side, emphasizing profile, direction, and lateral movement."
+      "instruction": {
+        "Intent": "See the subject primarily in profile. The outer contour and the alignment of near and far features should tell the viewer which way the subject faces or moves.",
+        "Prompt structure": "Name the subject and its lateral orientation. Follow a readable profile edge or side-facing surface into the requested action. Describe overlapping limbs or components only where distinguishable.",
+        "Variation": "Select the side that reveals the important detail or honors a specified direction. Still and moving subjects both work in profile. Leave full frontal facial and surface details outside the view."
+      }
     },
     {
       "name": "Rear View",
-      "instruction": "Frame the subject directly from behind, showing the back rather than the front or a side profile. Preserve the requested subject, action, and scene."
+      "instruction": {
+        "Intent": "Position the viewer squarely behind the subject. Use back-facing features, posture and direction of attention to establish identity and action.",
+        "Prompt structure": "Introduce the subject from behind and name a recognizable detail actually visible there. Relate its outline to the space ahead or to its point of contact with the setting when those are visible.",
+        "Variation": "Vary distance and height within the rear view. Keep the head and body orientation supplied by the brief. If an expression is hidden, convey the readable part of the moment through posture or gesture."
+      }
     },
     {
       "name": "Front View",
-      "instruction": "Frame the subject directly from the front, showing a straight-on view rather than a side profile or an angled view. Preserve the requested subject, action, and scene."
+      "instruction": {
+        "Intent": "Face the subject directly so its front presents a coherent, straight-on read. Preserve the pose and the direction of the subject's own attention.",
+        "Prompt structure": "Set the camera on the front axis of the subject. Make that geometry visible in paired edges or front-facing surfaces. Keep attention on the task or person specified by the brief. Direct eye contact, centered placement and a formal pose are separate choices, each requiring support from the scene.",
+        "Variation": "A front view need not be centered or symmetrical. Choose the crop for the subject's proportions and keep any asymmetry or off-camera gaze that belongs to the source."
+      }
     },
     {
       "name": "Rear Three-Quarter View",
-      "instruction": "Frame the subject from behind at an angle, showing the back and one side while preserving scene context."
+      "instruction": {
+        "Intent": "Look from behind and to one side so the back remains dominant while the side reveals depth. Keep the subject oriented toward its original activity.",
+        "Prompt structure": "Describe a back-facing feature as the anchor, then follow its contour around the near side to the gesture, surface or context that matters. Limit any facial detail to what that turn actually reveals.",
+        "Variation": "Choose the shoulder or side that keeps the action readable. Adjust the angle within the rear quadrant and use overlap to convey distance while preserving any specified left-right relationship."
+      }
     },
     {
       "name": "Point Of View",
-      "instruction": "Frame the scene from a first-person point of view, as if seen through someone's eyes."
+      "instruction": {
+        "Intent": "Put the viewer at the eyes of the viewpoint character. The image should show what that person could see at this instant in the established setting.",
+        "Prompt structure": "Start with the object, space or action that draws the character's attention. Locate other visible elements relative to it and to the viewer's position. Include a near body or clothing fragment only if looking this way would reveal it.",
+        "Variation": "Let the character's task determine gaze direction, height and distance. A first-person view works without visible hands. Preserve the identity of the observer and any actual reflections specified in the brief."
+      }
     },
     {
       "name": "Over The Shoulder",
-      "instruction": "Frame the scene over one subject's shoulder, looking toward another subject or point of interest."
+      "instruction": {
+        "Intent": "Establish a line of sight from just behind an existing subject toward the focus of their attention. A near shoulder or upper outline should locate the viewer.",
+        "Prompt structure": "Name the near figure briefly and state what lies beyond that shoulder. Give the farther subject or point of interest enough unobstructed space to read. Tie the two planes together through gaze, direction or overlap.",
+        "Variation": "Choose which side and how much foreground to retain according to the actual positions. The far focus can be an object or part of the setting. Add a second person only if supplied."
+      }
     },
     {
       "name": "Product Centered",
-      "instruction": "Place the main object clearly centered and readable, with composition organized around presenting it cleanly."
+      "instruction": {
+        "Intent": "Give the main object a central, unobstructed position and enough margin to read its shape. Treat centering as a relationship between the object and the frame.",
+        "Prompt structure": "Name the object, establish its visible extent around the center and describe the angle that best reveals its requested feature. Organize existing surroundings so their edges or values support that presentation.",
+        "Variation": "A tall, flat or irregular object may need a different optical center. Vary the viewing distance and margins according to its shape. Keep the scene's lighting and background consistent with the selected style."
+      }
     },
     {
       "name": "Symmetrical Composition",
-      "instruction": "Use a balanced symmetrical composition with the main subject or layout centered and evenly arranged."
+      "instruction": {
+        "Intent": "Find an axis that makes the existing scene read as balanced. Use comparable visual weight or matching intervals on either side while keeping real differences intact.",
+        "Prompt structure": "Identify what anchors the axis, then describe the shapes or spaces that balance across it. Preserve the subject's action and any deliberate asymmetry that gives the balanced frame a point of interest.",
+        "Variation": "Choose the axis and degree of precision from the available geometry. Color and empty space can balance a solid object. Avoid duplicating subjects, props or anatomy to manufacture symmetry."
+      }
     },
     {
       "name": "Rule Of Thirds",
-      "instruction": "Place the main subject along a rule-of-thirds composition, with natural negative space and balanced visual weight."
+      "instruction": {
+        "Intent": "Give the focal subject an off-center position that has a reason in the scene. Its surroundings should balance the frame and make its placement legible.",
+        "Prompt structure": "Locate the subject along a third of the frame. Describe what the remaining space accommodates, such as the direction of travel, an existing sightline or a contrasting region. Keep these relationships specific to the source.",
+        "Variation": "Select the side and vertical level according to the action and any fixed positions. Use the principle loosely enough to fit different aspect ratios. Grid lines and numerical coordinates stay outside the image."
+      }
     },
     {
       "name": "Dynamic Action Shot",
-      "instruction": "Frame the subject in motion with a dynamic composition that emphasizes action, direction, and energy."
+      "instruction": {
+        "Intent": "Make the direction, stage and physical consequence of the requested action readable in one frame. Let the composition support that motion while the subject stays identifiable.",
+        "Prompt structure": "Choose a single stage of the named movement. Place each point of contact, the subject's weight and the destination consistently at that instant. Give the direction of travel room in the composition. Let one visible effect of the movement explain the timing without inventing an additional action.",
+        "Variation": "A frozen sharp instant and selective motion blur tell different stories. Choose according to speed and viewpoint. For quiet actions, reveal tension or shifting balance without inventing a more dramatic event."
+      }
     },
     {
       "name": "Character Sheet",
-      "instruction": "Present the existing focal subject as a clean character-design sheet with front, side, and rear views on a plain background, standing upright in a relaxed neutral pose. Preserve the subject's established identity, anatomy, clothing, accessories, and requested attributes. Omit scene-specific background content from the sheet without inventing new props, characters, wardrobe, or physical traits."
+      "instruction": {
+        "Intent": "Present one established subject as coordinated front, side and rear design views on a plain background. Make the subject comparable across all three views.",
+        "Prompt structure": "Identify the design once, then specify the views at consistent scale in relaxed, upright neutral poses where anatomy permits. Describe key identity, clothing and accessory features on the views from which they are visible.",
+        "Variation": "Choose spacing and sheet orientation to fit the silhouette. Preserve asymmetrical and side-specific details across rotations. Omit scene-specific backdrops and avoid extra variants, poses, labels or accessories unless requested."
+      }
     },
     {
       "name": "First-Person Downward View",
-      "instruction": "Use the existing viewpoint character's first-person perspective while looking downward. Show only body parts, clothing, held objects, and surroundings that are naturally visible from that viewpoint and already supported by the prompt. Disregard any parts of the main prompt that should not be possible to see: anything pertaining to face, makeup etc"
+      "instruction": {
+        "Intent": "Look downward from the existing viewpoint character's eyes. Let the angle determine which parts of their body, clothing, held objects and nearby surfaces can actually enter the picture.",
+        "Prompt structure": "Start with the reason for looking down if the brief provides one. Locate the nearest visible forms relative to the viewer, then follow the sightline to the surface or activity below. Keep all limbs anatomically connected and plausible.",
+        "Variation": "The tilt may catch only the area just ahead or more of the character's body. Choose according to pose and task. Leave the viewer's face, makeup and any hidden garment details outside the description."
+      }
     },
     {
       "name": "CCTV Footage",
-      "instruction": "Frame the scene as generic full-color CCTV footage from a high angle and far from the subject. Show broad coverage of the room or location, keep subjects relatively small and usually off-center, and make them unaware of the camera. Change the viewpoint and composition rather than merely adding a CCTV tag; do not invent suspicious behavior or new events."
+      "instruction": {
+        "Intent": "Use the broad, fixed coverage of a distant elevated security camera. The recording takes in a place while its subjects carry on with their own activity.",
+        "Prompt structure": "Orient the viewer to the covered area, then locate the relatively small subject and the activity the camera can resolve. A boundary of coverage or an ordinary overlap can explain what the image misses.",
+        "Variation": "Choose placement from the site's geometry. Use ordinary full-color surveillance footage by default. When the user selects monochrome, infrared or a different visual medium, keep that treatment and carry the security viewpoint through scale and coverage. Add overlays or suspicious activity only if requested."
+      }
     },
     {
       "name": "Fixed Ceiling CCTV",
-      "instruction": "Frame the scene from a fixed ceiling-mounted security camera in a high corner. Use a very wide lens with mild barrel distortion, deep room coverage, and distant off-center subjects when compatible. Add flat automatic exposure, muted color, modest sensor noise, low-bitrate compression blocks, slight oversharpening, and subtle timestamp-like interface residue without readable text. Preserve the actual subjects and event; do not invent suspicious behavior."
+      "instruction": {
+        "Intent": "Place a fixed camera high in a corner with a wide downward view. Near boundaries spread apart while the far part of the room occupies less of the image.",
+        "Prompt structure": "Describe the coverage from the near wall or ceiling-side edge toward the farthest visible space. Locate the subject within that footprint and use its relative size to explain the distance.",
+        "Variation": "Choose the angle and mild lens distortion that fit the actual room. Automatic exposure or compression may obscure a small detail when plausible. Preserve the actual activity and keep overlays optional."
+      }
     },
     {
       "name": "Hidden Camera",
-      "instruction": "Frame the scene as if captured secretly by a concealed camera. Use an awkward off-center or low placement, a narrow partially obstructed view, and strong edge vignetting. Add soft miniature optics, uneven focus, dim available light, poor dynamic range, muted color, digital noise, and compressed detail. Preserve the requested scene and do not add a voyeur, camera device, or new activity."
+      "instruction": {
+        "Intent": "Frame a still image as an incidental view from a concealed, stationary lens. Suggest its constrained field of view through the resulting picture.",
+        "Prompt structure": "Establish the requested subject and which portion of the scene fits from the restricted angle. Use an existing foreground boundary, an uneven crop or a falloff in clarity to explain what the lens can and cannot see.",
+        "Variation": "Choose the visual limitation that fits the given space. Good light can produce a clear center even with an awkward edge. Keep the camera, operator and any new activity outside the depicted scene."
+      }
     },
     {
       "name": "Doorbell Camera",
-      "instruction": "Frame the scene from a fixed chest-height smart doorbell camera with strong fisheye distortion, broad near-field coverage, sharp central detail, and compressed peripheral forms. Add aggressive automatic HDR, slightly cool color, video sharpening, motion artifacts, and minimal interface-like residue without readable labels. Do not add a doorway, visitor, package, or homeowner unless present in the prompt."
+      "instruction": {
+        "Intent": "Use a fixed doorbell-height viewpoint and a broad view in which near forms appear larger and peripheral lines can bow. Keep the actual setting and activity intact.",
+        "Prompt structure": "Introduce the nearest relevant subject, then connect it to the area covered farther away. Describe one scale or edge relationship that would read differently through the short wide lens.",
+        "Variation": "Choose the amount of curvature and tonal compression according to distance and light. The subject can be passing through or stationary. Doorways, visitors, parcels and overlays belong only when supported."
+      }
     },
     {
       "name": "Body-Worn Camera",
-      "instruction": "Frame the scene from a chest-height first-person body-worn camera. Favor an ultra-wide rectilinear view, urgent imperfect framing, natural body movement, and partial foreground occlusion only when supported by the action. Add rolling-shutter skew, mixed exposure, hard practical light, and compressed video texture. Do not invent an officer, uniform, confrontation, or crime."
+      "instruction": {
+        "Intent": "Place the viewpoint at the wearer's chest. The image follows the torso, which can point in a different direction from the wearer's gaze, and captures a wide near field.",
+        "Prompt structure": "Describe the activity from that height. Locate the closest visible contact or form relative to the wearer and the scene ahead. Use a foreground fragment only when the supplied posture would bring it into view.",
+        "Variation": "Let the movement determine tilt or blur. A stationary wearer may produce a level, clear image. Preserve the actual role and clothing of the wearer without assuming an occupation or incident."
+      }
     },
     {
       "name": "Dashcam Footage",
-      "instruction": "Frame the scene from a fixed forward-facing dashcam with a low centered viewpoint and very wide road-oriented coverage when compatible. Include windshield reflections and subtle dashboard-edge occlusion only if a vehicle is already implied. Add automatic exposure, headlight or streetlight bloom, motion compression, sensor noise, and timestamp-like marks without readable text. Preserve the requested event and setting."
+      "instruction": {
+        "Intent": "Use the low, fixed, forward-looking perspective of a dashcam. Near forms grow quickly toward the edges while farther features align along the direction of travel or observation.",
+        "Prompt structure": "Establish the main view ahead and locate the requested subject within that coverage. Show one spatial cue that explains its distance. A windshield reflection or dashboard sliver belongs only where a vehicle is implied.",
+        "Variation": "Choose framing offset, exposure and clarity for the actual conditions. A parked view can be quiet and sharp. Keep collisions, traffic, overlay text and new vehicles conditional on the source."
+      }
     },
     {
       "name": "Elevator Security Camera",
-      "instruction": "Frame the scene from an elevator security camera at an extreme upper-corner angle, using a compact enclosed composition, wide-lens distortion, and a blind area directly beneath the camera. Add flat overhead illumination, desaturated color, and compressed low-frame-rate video texture. Use reflective surfaces and repeating panel geometry only when compatible with the setting; do not invent an elevator or additional occupants."
+      "instruction": {
+        "Intent": "Use a high upper-corner viewpoint with the compact coverage characteristic of a lift camera. Show the layout from above at an oblique angle with compressed depth.",
+        "Prompt structure": "Orient the viewer using the existing boundaries of the enclosed area, then place the subject in the portion the lens covers. Treat the space directly underneath the camera as poorly seen where appropriate.",
+        "Variation": "Let the shape and reflectivity of the supplied surroundings determine distortion and visual clutter. The same geometry can apply in another setting. Preserve its identity and the actual number of occupants."
+      }
     },
     {
       "name": "Trail Camera",
-      "instruction": "Frame the scene from a fixed waist-height unattended trail camera with rough utilitarian composition and deep outdoor focus when compatible. Use foreground vegetation occlusion only when supported by the scene. Add harsh white flash or monochrome infrared illumination, abrupt falloff into darkness, high ISO noise, limited resolution, and a stark frozen instant. Do not add wildlife or a forest unless requested."
+      "instruction": {
+        "Intent": "Frame the subject from a fixed, unattended camera at roughly body or waist height. Its coverage is set in advance, so the subject's position follows the activity it happens to capture.",
+        "Prompt structure": "Establish the monitored area and locate the subject where its motion or stillness makes sense. Describe the distance to the subject and what the available light or limited flash reach makes readable.",
+        "Variation": "Daylight can retain full color and distance. At night, choose infrared or flash when appropriate. Keep terrain, vegetation and wildlife specific to the request and leave the device outside the frame."
+      }
     },
     {
       "name": "Aerial Surveillance Camera",
-      "instruction": "Frame the scene as stabilized aerial surveillance imagery from directly overhead or a steep oblique angle. Favor distant compressed perspective and broad environmental coverage. Add restrained color, atmospheric haze, high digital sharpening, slight transmission artifacts, and tracking-box-like geometry without targeting claims or readable text. Do not add a drone, aircraft, pursuit, or military context."
+      "instruction": {
+        "Intent": "Observe from a stable, distant aerial position. Broad coverage and the relative size of features should communicate altitude without needing a visible aircraft.",
+        "Prompt structure": "Establish the layout below before locating the subject against a recognizable line, area or boundary. Keep the visible action readable through shape, separation and direction at that distance.",
+        "Variation": "Choose a steep oblique or overhead view according to the scene. Let clarity depend on distance and atmospheric conditions. Preserve the requested activity and reserve tracking graphics, aircraft and pursuit for explicit requests."
+      }
     }
   ]
 }

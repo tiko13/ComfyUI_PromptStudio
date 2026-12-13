@@ -567,6 +567,14 @@ def _load_template_file(path, collection_name, label, default_template):
         merged.pop("enabled", None)
         fallback_label = label.split(" ", 1)[0]
         merged["name"] = str(merged.get("name") or "").strip() or f"{fallback_label} {index + 1}"
+        instruction = merged.get("instruction")
+        if isinstance(instruction, dict) and path in (STYLE_TEMPLATES_PATH, FRAMING_TEMPLATES_PATH):
+            paragraphs = []
+            for heading, paragraph in instruction.items():
+                if not isinstance(paragraph, str) or not paragraph.strip():
+                    raise ValueError(f"{label} {merged['name']!r} needs text under {heading!r}")
+                paragraphs.append(paragraph.strip())
+            merged["instruction"] = "\n".join(paragraphs)
         normalized.append(merged)
     return normalized
 
@@ -2705,20 +2713,36 @@ def _select_expansion_candidate(current, candidate, profile, target_output_lengt
     return candidate if distance(candidate) < distance(current) else current
 
 
-def _output_policy_warning(text, profile, target_output_length, embellishment_level="Clean"):
+def _style_uses_length_ceiling(style_template):
+    return style_template.get("length_policy") == "ceiling" and bool(style_template.get("instruction"))
+
+
+def _style_embellishment_level(style_template, level):
+    if _style_uses_length_ceiling(style_template) and level != "None":
+        return "Minimal"
+    return level
+
+
+def _output_policy_warning(text, profile, target_output_length, embellishment_level="Clean", *, ceiling=False):
     policy = _output_policy(target_output_length, profile, embellishment_level)
     count = _density_count(text, profile)
+    if ceiling:
+        if count <= policy["target"]:
+            return ""
+        return f"Output has {count} {policy['unit']} for a ceiling of {policy['target']}. Review the extra detail."
     if policy["minimum"] <= count <= policy["maximum"]:
         return ""
     return (f"Output has {count} {policy['unit']} for an approximate target of {policy['target']}. "
             "Review required details; content was not cut or padded to force the target.")
 
 
-def _target_length_rule_lines(target_output_length, profile, embellishment_level="Clean", target="rewritten prompt"):
+def _target_length_rule_lines(target_output_length, profile, embellishment_level="Clean", target="rewritten prompt", *, ceiling=False):
     if not target_output_length:
         return []
     policy = _output_policy(target_output_length, profile, embellishment_level)
     amount, unit = policy["target"], policy["unit"]
+    if ceiling:
+        return [f"- The {target} can use up to {amount} {unit}. Stop as soon as the requested details are present. Preserve explicit requirements even if they need more room."]
     return [
         f"- For this fresh rewrite, aim for about {amount} {unit} in the {target}.",
         "- This target replaces any earlier numeric length or density guidance.",
@@ -3141,7 +3165,8 @@ def _build_instruction_prompt(profile, style_template, style_modifier, framing_t
             "- Keep one coherent scene. Do not add unrelated objects, extra characters, background landmarks, text, logos, symbols, or conflicting details unless the user prompt implies them.",
             "- You may add ordinary supporting details that naturally belong to the named setting, such as surfaces, materials, broad background features, and small non-focal environment details.",
             "- Allowed additions: adjectives, texture, material, pose, expression, color, broad lighting if style allows it, simple composition, and generic environment qualities.",
-            "- Forbidden additions: new main subjects, extra characters, animals, vehicles, buildings, signs, symbols, readable text, logos, landmarks, brands, new focal props, loose decorative props, or new interactions.",
+            "- Forbidden additions: new main subjects, extra characters, animals, vehicles, buildings, signs, symbols, readable text, logos, landmarks, brands, new focal props, or loose decorative props.",
+            "- Invent an incidental action or interaction only if a selected preset explicitly calls for an invented moment and the source leaves room for it. Use the existing subjects and their immediate setting. Carry any specified pose, action or contact into the final wording exactly and find the timing within those constraints.",
             "- Use visible details only. Do not add sounds, smells, emotions, mood labels, or invisible sensory details unless the user asks for them.",
             "- Do not introduce new focal concrete nouns that are absent from the user prompt, except generic style/framing words needed by the selected settings.",
             "- Example: if the user prompt says 'a happy robot in a park', do not add bouquets, passersby, balloons, city buildings, signs, decorative flowers, or other new focal objects.",
@@ -3154,7 +3179,8 @@ def _build_instruction_prompt(profile, style_template, style_modifier, framing_t
             "- Do not copy subjects, objects, settings, or details from the examples unless they are also present in the user's prompt.",
             "- Never use a model profile example as the final prompt; examples are format references only.",
             *_expansion_rule_lines(embellishment_level, profile),
-            *_target_length_rule_lines(target_output_length, profile, embellishment_level),
+            *_target_length_rule_lines(target_output_length, profile, embellishment_level,
+                                      ceiling=_style_uses_length_ceiling(style_template)),
             *_positive_output_rule_lines("rewritten prompt"),
             "- Do not explain your changes.",
             "- Do not include markdown.",
@@ -3676,6 +3702,7 @@ class KCPP_PromptAmplify:
         profile = _get_profile(model_profile)
         style_template = _get_style_template(style_preset)
         framing_template = _get_framing_template(framing_preset)
+        embellishment_level = _style_embellishment_level(style_template, embellishment_level)
         default_max_response_tokens = int(profile.get("default_max_response_tokens") or DEFAULT_PROFILE["default_max_response_tokens"])
         text = _forbidden_words.enforce(text, rewrite=lambda correction: _strip_response(_generate_kcpp(
             correction, kobold_url, max_response_tokens, default_max_response_tokens,
@@ -4681,6 +4708,7 @@ class KCPP_Ideogram4:
         profile = _get_profile(model_profile)
         style_template = _get_style_template(style_preset)
         framing_template = _get_framing_template(framing_preset)
+        embellishment_level = _style_embellishment_level(style_template, embellishment_level)
         offset = 0
 
         def next_offset():
