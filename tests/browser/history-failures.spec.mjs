@@ -61,6 +61,37 @@ for (const body of ['<html>Proxy unavailable</html>', JSON.stringify({revision: 
   });
 }
 
+await scenario('History accepts a delayed save confirmation during maintenance', async fixture => {
+  const page = await fixture.newPage();
+  await page.evaluate(async () => {
+    const {api} = await import('/scripts/api.js');
+    const fetchApi = api.fetchApi.bind(api);
+    // The server commits before the acknowledgement arrives. Model 100 seconds
+    // of lock contention with a virtual clock so the regression runs instantly.
+    api.fetchApi = async (url, options = {}) => {
+      const response = await fetchApi(url, options);
+      if (options.method === 'PUT' && ['/promptstudio/prompt-studio/chats', '/promptstudio-video/projects'].includes(url)
+          && (options.timeoutMs ?? 60_000) < 100_000) {
+        throw new DOMException('Fetch timeout', 'TimeoutError');
+      }
+      return response;
+    };
+  });
+  await page.locator('#promptstudio-main-prompt').fill('Saved during history maintenance');
+  await page.locator('#promptstudio-save-changes').click();
+  await saved(page);
+  assert.ok(fixture.chats.chats.some(chat => chat.mainPrompt === 'Saved during history maintenance'));
+  assert.equal(await page.locator('[data-chat-save-failure]').count(), 0);
+  if (videoEnabled) {
+    await attachVideo(page);
+    const committed = page.waitForResponse(response => response.url().endsWith('/promptstudio-video/projects')
+      && response.request().method() === 'PUT');
+    await page.locator('#psvstudio-new-project').click();
+    await committed;
+    await page.waitForFunction(() => document.querySelector('#psvstudio-save-state')?.textContent === 'Saved');
+  }
+});
+
 await scenario('Failed save survives background synchronization and explicit retry', async fixture => {
   const page = await fixture.newPage();
   await page.locator('#promptstudio-main-prompt').fill('Saved scene');

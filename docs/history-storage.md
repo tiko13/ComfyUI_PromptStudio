@@ -1,8 +1,8 @@
 # History storage and recovery
 
 Prompt Studio and Video Studio use the same transactional history service.
-At backend startup it automatically optimizes both complete installed libraries,
-including sessions that are not open. New writes use gzip records immediately.
+At backend startup it checks whether either library needs migration or upkeep.
+New writes use gzip records immediately.
 No dependencies or manual migration command are required.
 
 The live `index.json` stays readable JSON. Record checksums cover uncompressed
@@ -29,10 +29,14 @@ seven days from migration, then removed by subsequent maintenance. Unknown files
 and damaged-index artifacts are not swept. A successful migration marker and
 maintenance timestamps prevent repeated full migration on every launch.
 
-Maintenance runs in a background worker, separately from the save transaction,
-at startup and at most every 30 minutes of subsequent history access. Reads and
-saves can briefly wait for the initial whole-library optimization. The operation
-does not touch output media, model files, or the parent ComfyUI checkout.
+Automatic maintenance remembers the last checked index across restarts. An
+unchanged index skips the worker entirely. Changes are batched at most once
+per 30 minutes of access. The first check of an existing compressed library
+records its verified versions. Later checks use the current and recovery
+indexes to identify changed files and obsolete copies. File verification runs
+outside the writer lock. Cleanup briefly locks small batches and abandons its
+plan if a save publishes a newer index. Legacy migration and an explicit
+**Optimize now** still perform a full verification.
 
 In Image Studio, open Settings → General → History storage. In Video Studio,
 open Projects → History storage. Sizes separate current data, recovery,

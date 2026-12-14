@@ -6,6 +6,11 @@ import {startFixture,attachVideo,root,videoEnabled} from './fixture.mjs';
 const fixture=await startFixture();
 try {
  const page=await fixture.newPage();
+ const frame=await page.locator('#promptstudio-prompt-studio').boundingBox();
+ assert.ok(frame.y>0 && Math.abs(frame.y*2+frame.height-page.viewportSize().height)<=1,
+   'The standalone frame should have equal top and bottom insets');
+ await page.locator('#promptstudio-revision').focus();
+ assert.equal(await page.locator('#promptstudio-revision').evaluate(el=>getComputedStyle(el).outlineStyle),'solid');
  await mkdir(resolve(root,'test-results/browser'),{recursive:true});
  const imageTokens=await page.locator('#promptstudio-prompt-studio').evaluate(el=>{
   const style=getComputedStyle(el);return ['--studio-accent','--studio-control-height','--studio-panel'].map(key=>style.getPropertyValue(key).trim());
@@ -16,6 +21,16 @@ try {
     const style=getComputedStyle(el);return ['--studio-accent','--studio-control-height','--studio-panel'].map(key=>style.getPropertyValue(key).trim());
    });
    assert.deepEqual(videoTokens,imageTokens);
+   for(const [width,maxHeight] of [[1440,100],[1920,64]]) {
+     await page.setViewportSize({width,height:1000});
+     const toolbar=page.locator('.psvstudio-topbar');
+     assert.ok((await toolbar.boundingBox()).height<=maxHeight,`Video toolbar should fit at ${width}px`);
+     assert.ok(await toolbar.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Toolbar commands fit without clipping');
+     const commands=toolbar.locator('.studio-disclosure-content > :is(button,details,label)');
+     const centers=await commands.evaluateAll(nodes=>nodes.map(el=>{const r=el.getBoundingClientRect();return r.y+r.height/2;}));
+     assert.ok(centers.length>1 && Math.max(...centers)-Math.min(...centers)<2,'Video tools share a row');
+   }
+   await page.setViewportSize({width:1440,height:1000});
    await page.locator('#psvstudio-new-project').click();
    await page.locator('#psvstudio-project-title').fill('A very long project and model profile name '.repeat(12));
    await page.locator('#psvstudio-save-project').click();
@@ -40,6 +55,11 @@ try {
  }
  await baseline.close();
  const studio = videoEnabled ? 'video' : 'image';
+ await page.setViewportSize({width:320,height:740});
+ const narrow=page.locator(videoEnabled?'.psvstudio-topbar':'.promptstudio-actions');
+ assert.ok(await narrow.evaluate(el=>el.scrollWidth<=el.clientWidth+1 &&
+   [...el.querySelectorAll('button')].filter(b=>b.checkVisibility()).every(b=>b.scrollWidth<=b.clientWidth+1)),
+   'Narrow toolbar actions fit their targets');
  for(const width of [1440,768,390]) {
   await page.setViewportSize({width,height:1000});
   const bounds=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,client:document.documentElement.clientWidth}));

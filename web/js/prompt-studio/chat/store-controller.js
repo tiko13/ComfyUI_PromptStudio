@@ -7,7 +7,7 @@ import { CHAT_SYNC_CHANNEL, CHAT_MESSAGE_PAGE_SIZE } from "../core/constants.js"
 import { state } from "../core/state.js";
 import { consultMessagesAfterClear } from "../consult/model.js";
 
-import { validateStoreResponse } from "./store-response.js";
+import { HISTORY_SAVE_TIMEOUT_MS, validateStoreResponse } from "./store-response.js";
 import { newChatWorkflowSelections } from "../settings/workflow-defaults.js";
 import { backgroundTask } from "../core/scheduling.js";
 import { backgroundData } from "../core/background-data.js";
@@ -314,7 +314,7 @@ async function applyReviewedChatDifference(item) {
   const chat = selectedChat ? normalizeChat(selectedChat) : null;
   if (chat) chat.updatedAt = Date.now();
   const response = await api.fetchApi('/promptstudio/prompt-studio/chats', {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    method: 'PUT', timeoutMs: HISTORY_SAVE_TIMEOUT_MS, headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ revision: current.revision, partial: true, chats: chat ? [chat] : [], deletedChatIds: chat ? [] : [id] }),
   });
   const result = await response.json();
@@ -586,6 +586,7 @@ async function writeChatStore(snapshot, revision, deletedChatIds = [], deletedMe
   });
   return api.fetchApi("/promptstudio/prompt-studio/chats", {
     method: "PUT",
+    timeoutMs: HISTORY_SAVE_TIMEOUT_MS,
     headers: { "Content-Type": "application/json" },
     body,
   });
@@ -619,7 +620,7 @@ async function persistChats({ force = false } = {}) {
         limit: Math.min(CHAT_PAGE_MAX, Math.max(CHAT_PAGE_SIZE, state.chatPageOffset)),
         includeActive: true,
         editedChats,
-      }));
+      }), { timeoutMs: HISTORY_SAVE_TIMEOUT_MS });
       const latest = await latestResponse.json().catch(() => ({}));
       requireHistoryIndex(latest, draftContainer(), '/promptstudio/prompt-studio/chats', loadChats);
       if (!latestResponse.ok) throw new Error(latest.error || `Chat synchronization failed (${latestResponse.status}).`);

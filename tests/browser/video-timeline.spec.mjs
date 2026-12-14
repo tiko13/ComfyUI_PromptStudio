@@ -16,6 +16,7 @@ try {
     p.document.references=[];state.selectedShotId='a';renderAll();
   });
   await seed();
+  await page.locator('#psvstudio-timing-toggle').click();
   const toolbar=page.locator('#psvstudio-timing-toolbar');
   await toolbar.getByLabel('Display',{exact:true}).selectOption('frames');
   assert.match(await toolbar.innerText(),/124 frames/);
@@ -40,16 +41,16 @@ try {
   assert.equal(await page.evaluate(()=>JSON.stringify(window.timelineTest.activeProject().document)),before);
   await page.evaluate(()=>window.timelineTest.openShotEditor('a'));
   const dialog=page.getByRole('dialog',{name:'Edit Shot 1',exact:true});
-  const blocks=dialog.locator('.psvstudio-shot-cue.is-action');
-  const boxes=await blocks.evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().top));assert.notEqual(boxes[0],boxes[1]);
-  await blocks.first().press('ArrowRight');
-  assert.equal(await page.evaluate(()=>window.timelineTest.state.shotEditorDraft.steps[0].start),1/24);
+  assert.equal(await dialog.locator('.psvstudio-shot-timeline-scroll, .psvstudio-shot-cue').count(),0);
+  assert.equal(await dialog.locator('.psvstudio-step-card').count(),2);
+  await dialog.getByRole('button',{name:'Use list order'}).click();
+  assert.equal(await page.evaluate(()=>window.timelineTest.state.shotEditorDraft.steps[0].start),undefined);
+  await dialog.getByRole('button',{name:'Move step 2 earlier'}).click();
+  assert.equal(await page.evaluate(()=>window.timelineTest.state.shotEditorDraft.steps[0].text),'Overlapping action');
+  await dialog.getByRole('button',{name:'Undo',exact:true}).click();
   await dialog.getByRole('button',{name:'Undo',exact:true}).click();
   assert.equal(await page.evaluate(()=>window.timelineTest.state.shotEditorDraft.steps[0].start),0);
-  await dialog.getByRole('button',{name:'+1 frame',exact:true}).click();
-  assert.equal(await dialog.getByRole('textbox',{name:'Shot playhead',exact:true}).inputValue(),'1');
-  await dialog.getByLabel('Shot zoom',{exact:true}).selectOption('4');
-  assert.equal(await dialog.locator('.psvstudio-shot-timeline-scroll').evaluate(node=>node.scrollWidth>node.clientWidth),true);
+  assert.equal(await page.evaluate(()=>window.timelineTest.state.shotEditorDraft.steps[1].start),.25);
   await page.screenshot({path:resolve(root,'test-results/browser/video-timeline-shot.png')});
   await page.evaluate(()=>{ window.timelineTest.activeProject().document.shots[0].notes = 'Concurrent newer edit'; });
   await dialog.getByRole('button',{name:'Save shot',exact:true}).click();
@@ -72,5 +73,5 @@ try {
   assert.equal(await page.evaluate(()=>window.timelineTest.activeProject().document.references[0].guide_frame),96);
   assert.equal(await page.evaluate(()=>window.timelineTest.activeProject().document.shots[1].start),25/24);
   assert.deepEqual(fixture.errors,[]);
-  console.log('Timeline frame edits, preserve/scale, undo/redo, cancel, overlapping cues, transport, zoom, guides, narrow layout and persistence passed.');
+  console.log('Timeline frame edits, preserve/scale, undo/redo, cancel, legacy cue conversion, ordered steps, guides, narrow layout and persistence passed.');
 } finally {await fixture.close();}

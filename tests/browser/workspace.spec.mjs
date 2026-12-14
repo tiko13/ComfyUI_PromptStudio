@@ -14,7 +14,7 @@ try {
    await attachVideo(page);
    await page.locator('#psvstudio-new-project').click();
    const videoSummary=page.locator('#psvstudio-run-summary');
-   assert.match(await videoSummary.innerText(),/Compiled from authored shots/);
+   assert.match(await videoSummary.innerText(),/From shots/);
    await page.locator('#psvstudio-new-seed').uncheck();
    assert.match(await videoSummary.innerText(),/Workflow seed/);
    await page.getByRole('button',{name:'Edit shot',exact:true}).click();

@@ -1,3 +1,4 @@
+import { coordinateGeneration, verifyTrainingAdmission } from "./prompt-studio/ui/training-choice.js";
 import { syncLanReconnect } from "./prompt-studio/ui/lan-reconnect.js";
 import { renderTextHighlights } from "./prompt-studio/ui/text-highlights.js";
 import { prepareSpatialInputs, normalizeSpatialSnapshot, layoutBinding, spatialDefaults, spatialValue, spatialDimensions, spatialInputsFromSnapshot } from "./prompt-studio/generation/spatial-inputs.js";
@@ -27,7 +28,6 @@ import { normalizeReferenceGrounding, requestReferenceGrounding, referenceContex
 import { discoverWorkflowFiles, restoreSubgraphWidgetValues } from "./prompt-studio/generation/workflow-adapter.js";
 import { createSetupWizard } from "./prompt-studio/settings/setup-wizard.js";
 import {normalizeIntentProvenance, promptIntentVersion, recordManualMain, recordManualFinal, createIntentSession, effectiveSecondaryInstructions} from "./prompt-studio/chat/intent-provenance.js";
-import {openPromptConstraints} from "./prompt-studio/ui/prompt-constraints.js";
 import { app } from "/scripts/app.js";
 import {normalizePromptAgentMetrics, rankPromptAgentIterations, repeatedPromptAgentDefects, explainPromptAgentWinner} from "./prompt-studio/consult/model.js";
 import { reconcileKeyedHistory, historySignature, patchHistoryCard } from "./prompt-studio/ui/keyed-history.js";
@@ -663,6 +663,7 @@ function stageSettings({ editing = true } = {}) {
     setStatus(error.message || "Prompt Studio settings could not be saved.", "warning");
   }
   if (editing) syncActiveChatSettings({ editing: true });
+  refreshFinalizeButton();
 }
 
 // Called at a user submission. Keep live settings available while editing, but
@@ -783,6 +784,7 @@ function applyMutationConfig(data, { external = false } = {}) {
   const previousRevision = state.mutationConfig?.revision || "";
   state.mutationConfig = data;
   if (state.config) state.config.mutation_revision = data.revision;
+  refreshFinalizeButton();
   state.mutationConfigPending = null;
   setMutationManagerBanner();
   renderMutationConfigLaunchers();
@@ -1150,6 +1152,7 @@ function toggleStudioSettings(force) {
       state.config.output_length_profiles = catalog.output_length_profiles;
       setBackendOptions("promptstudio-profile", state.config.profiles, selected, "No model profiles");
       syncOutputLengthControl();
+      refreshFinalizeButton();
     });
     mountImageOutputSettings(popover.querySelector("[data-image-output-settings]"),
       ["create", "edit", "upscale"].map(kind => selectedWorkflowProfile(kind)));
@@ -2282,6 +2285,7 @@ function currentStudioStatus() {
 
 function refreshStudioStatus() {
   if (!state.panel) return;
+  refreshFinalizeButton();
   const status = currentStudioStatus();
   setStatus(status.text, status.kind);
 }
@@ -3042,7 +3046,7 @@ function renderPlotBuilder(history, chat) {
     : plotError || (validation.valid
       ? `${validation.total} image${validation.total === 1 ? "" : "s"} will be generated.`
       : validation.errors.join(" "));
-  const start = plotButton(`Start ${validation.total || ""} image plot`.replace(/\s+/g, " "), startPlotRun, "promptstudio-primary");
+  const start = plotButton(`Start ${validation.total || ""} image plot`.replace(/\s+/g, " "), () => withTrainingChoice(startPlotRun), "promptstudio-primary");
   start.disabled = !validation.valid || state.plotSubmitting.has(chat.id) || !state.apiConnected;
   footer.append(summary, start);
   shell.appendChild(footer);
@@ -3186,7 +3190,7 @@ function renderPlotCell(plot, cell) {
       retry.textContent = "Retry";
       retry.className = "promptstudio-plot-cell-action";
       button.appendChild(retry);
-      button.addEventListener("click", () => runPlotAction(plot.id, () => retryPlotCells(plot.id, [cell.id])));
+      button.addEventListener("click", () => runPlotAction(plot.id, () => withTrainingChoice(() => retryPlotCells(plot.id, [cell.id]))));
     } else button.disabled = true;
   }
   return button;
@@ -3320,13 +3324,13 @@ function renderPlotRun(history, plot, { gridScroller = null } = {}) {
   const waiting = plot.cells.some((cell) => cell.status === "pending");
   const failed = plot.cells.some((cell) => ["failed", "cancelled"].includes(cell.status));
   if (plot.prepared === false && !state.plotSubmitting.has(plot.id)) {
-    actions.appendChild(plotButton("Retry preparation", () => runPlotAction(plot.id, () => prepareExistingPlot(plot.id))));
+    actions.appendChild(plotButton("Retry preparation", () => runPlotAction(plot.id, () => withTrainingChoice(() => prepareExistingPlot(plot.id)))));
   } else if (waiting && !state.plotSubmitting.has(plot.id)) {
-    actions.appendChild(plotButton("Resume pending", () => runPlotAction(plot.id, () => submitPlotCells(plot.id))));
+    actions.appendChild(plotButton("Resume pending", () => runPlotAction(plot.id, () => withTrainingChoice(() => submitPlotCells(plot.id)))));
   }
   if (pending) actions.appendChild(plotButton("Cancel remaining", () => runPlotAction(plot.id, () => cancelPlotRemaining(plot.id))));
   if (failed && plot.prepared !== false) {
-    actions.appendChild(plotButton("Retry failed", () => runPlotAction(plot.id, () => retryPlotCells(plot.id))));
+    actions.appendChild(plotButton("Retry failed", () => runPlotAction(plot.id, () => withTrainingChoice(() => retryPlotCells(plot.id)))));
   }
   const rebuild = plotButton("Rebuild composite", () => buildPlotComposite(plot.id));
   rebuild.disabled = !plot.cells.some((cell) => cell.status === "complete");
@@ -3597,7 +3601,7 @@ async function startPlotRun() {
     saveChats();
     renderChatList();
     renderPlotWorkspace();
-    prepareExistingPlot(plotId);
+    await prepareExistingPlot(plotId);
   } catch (error) {
     state.plotRuns.delete(plotId);
     if (chat.plotId === plotId) {
@@ -3735,7 +3739,7 @@ async function prepareExistingPlot(plotId) {
     state.plotSubmitting.delete(plotId);
     if (activeChat()?.plotId === plotId) renderPlotWorkspace();
   }
-  submitPlotCells(plotId).catch((error) => {
+  await submitPlotCells(plotId).catch((error) => {
     plot.status = "failed";
     plot.error = error.message || String(error);
     persistPlotRun(plot).catch(() => {});
@@ -3782,6 +3786,7 @@ async function submitPlotCells(plotId, requestedIds = null) {
         if (hasChoices(snapshot)) throw new Error("Interactive Choice workflows run from the chat. Use a generation-only workflow for XYZ plots.");
         cell.provenance = await captureRuntimeProvenance(snapshot, "image", {plotId, cellId:cell.id});
         if (plot.status === "cancelled") break;
+        await verifyTrainingAdmission(api.fetchApi.bind(api));
         const queued = await api.queuePrompt(-1, snapshot);
         const promptId = String(queued?.prompt_id || "");
         if (!promptId) throw new Error("ComfyUI did not return a prompt ID.");
@@ -4062,11 +4067,6 @@ function renderChatHistory({ forceEnd = false } = {}) {
 
 function updateComposeMode() {
   if (!state.panel) return;
-  const constraintsButton = state.panel.querySelector("#promptstudio-constraints");
-  if (constraintsButton) {
-    constraintsButton.disabled = !activeChat() || state.busy || state.studioTurnBusyChatIds.has(state.activeChatId)
-      || [...state.studioPreparations.values()].some(item => item.chatId === state.activeChatId);
-  }
   renderRunSummary();
   const plotMode = isPlotChat();
   const compose = state.panel.querySelector(".promptstudio-compose");
@@ -4094,6 +4094,7 @@ function updateComposeMode() {
   const autoGenerate = state.panel.querySelector("#promptstudio-auto-generate")?.checked !== false;
   const queueingGeneration = hasPendingStudioGenerations();
   const turnBusy = state.studioTurnBusyChatIds.has(state.activeChatId);
+  refreshFinalizeButton();
   const reroll = state.panel.querySelector("#promptstudio-reroll");
   if (reroll) reroll.textContent = queueingGeneration ? "Queue reroll" : "Reroll";
   if (reroll) reroll.disabled = state.busy || turnBusy || referenceUploading;
@@ -5322,7 +5323,11 @@ function generationRetryOptionsFromMessage(message) {
   };
 }
 
-async function retryGeneration(options) {
+function retryGeneration(options) {
+  return withTrainingChoice(() => submitGenerationRetry(options));
+}
+
+async function submitGenerationRetry(options) {
   if (state.busy || !options) return;
   closeGenerationFailureDialog({ restoreFocus: false });
   setStatus("Retrying generation...", "working");
@@ -7139,26 +7144,26 @@ function pushVersion(finalPrompt = state.currentPrompt, mainPrompt = state.mainP
   syncActiveChat();
 }
 
-function showPromptConstraints() {
-  const button = state.panel?.querySelector("#promptstudio-constraints");
-  if (!button || button.disabled) return;
-  commitPromptEditorVersion();
+function refreshFinalizeButton() {
+  const button = state.panel?.querySelector("#promptstudio-finalize");
+  if (!button) return;
+  button.hidden = !useLlmAmplification();
+  button.disabled = button.hidden || !state.apiConnected || state.busy || state.studioTurnBusyChatIds.has(state.activeChatId)
+    || !state.mainPrompt.trim() || !state.currentPrompt.trim() || !promptNeedsRender()
+    || [...state.studioPreparations.values()].some(item => item.chatId === state.activeChatId);
+}
+
+function finalizePrompt() {
   const chat = activeChat();
-  if (!chat) return;
-  const original = JSON.stringify(chat.intentProvenance);
-  // The compact menu closes after this command; return to its visible opener.
-  button.closest('[data-studio-menu]')?.querySelector('summary')?.focus({ preventScroll: true });
-  openPromptConstraints({ownerDocument:button.ownerDocument,intentProvenance:chat.intentProvenance,makeId,onSave(intent) {
-    if (activeChat()?.id !== chat.id || button.disabled || JSON.stringify(chat.intentProvenance) !== original) {
-      throw new Error("This chat changed while Constraints was open. Cancel and reopen to review its latest constraints.");
-    }
-    chat.intentProvenance = normalizeIntentProvenance(intent);
-    chat.pendingGeneration = null;
-    chat.controlsFingerprint = "";
-    pushVersion();
-    updateComposeMode();
-    setStatus("Constraints saved. They apply on the next revision or rebuild. Undo restores the previous constraints.", "ready");
-  }});
+  if (!chat?.initialized || !useLlmAmplification()) return;
+  commitPromptEditorVersion();
+  chat.renderedMainPrompt = chat.mainPrompt;
+  chat.mainPromptDirty = false;
+  chat.controlsFingerprint = controlsFingerprint();
+  saveSettings();
+  saveChats();
+  updateComposeMode();
+  setStatus("Finalized. Create will use the current Final until Main or prompt settings change.", "ready");
 }
 
 function setOptions(selectId, values, selected) {
@@ -8981,6 +8986,7 @@ async function queueGeneration({
     queuedResultNodeIds = preparedChoice.resultIds;
     const submittedSnapshot = structuredClone(preparedChoice.snapshot);
     if (operationMessage) tagSubmission(submittedSnapshot, operationMessage.operationId);
+    await verifyTrainingAdmission(api.fetchApi.bind(api));
     try { queued = await api.queuePrompt(-1, submittedSnapshot); }
     catch (error) { imageChoices.abort(preparedChoice); throw error; }
     if (!queued?.prompt_id) imageChoices.abort(preparedChoice);
@@ -8991,10 +8997,10 @@ async function queueGeneration({
     }
     if (queued?.prompt_id) imageChoices.bind(preparedChoice, queued.prompt_id, async continuation => {
       try {
-        return await queueGeneration({
+        return await withTrainingChoice(() => queueGeneration({
           ...retryOptions, resultNodeIds: continuation.resultIds, choiceContinuation: continuation,
           independent: true, preserveUiSelections: true, operationMessageId: operationMessage?.id || null,
-        });
+        }));
       } catch (error) {
         if (operationMessage) updateStudioOperation(operationMessage.id, {
           generationState: "error", operationPhase: "error", operationStatus: "Failed", text: error.message || String(error),
@@ -9228,7 +9234,7 @@ async function queueUpscale(source, generationData = null, factor = null, workfl
       operationStatus: "Failed",
       text: message,
     });
-    showGenerationFailure(message, () => queueUpscale(source, generationData, factor, workflowProfileId));
+    showGenerationFailure(message, () => withTrainingChoice(() => queueUpscale(source, generationData, factor, workflowProfileId)));
   }
 }
 
@@ -9311,7 +9317,7 @@ async function generateDirectPrompt(action = selectedAction(), {repeat = false} 
       operationStatus: "Failed",
       text: message,
     });
-    showGenerationFailure(message, () => generateDirectPrompt(action));
+    showGenerationFailure(message, () => withTrainingChoice(() => generateDirectPrompt(action)));
   }
 }
 
@@ -11922,7 +11928,7 @@ function renderConsultExperimentProposal(bubble, message) {
   generate.className = proposal.action === "generate" ? "promptstudio-primary" : "";
   generate.disabled = !experimentActive || state.busy || state.consultBusy || generation?.generationState === "generating";
   if (!experimentActive) generate.title = "Restart an experiment to generate another candidate.";
-  generate.addEventListener("click", () => generateConsultExperiment(message.id));
+  generate.addEventListener("click", () => withTrainingChoice(() => generateConsultExperiment(message.id)));
   const promote = document.createElement("button");
   promote.type = "button";
   promote.textContent = "Promote to Studio";
@@ -13487,7 +13493,23 @@ async function applyStudioProposalFromMessage(messageId) {
   }
 }
 
+function withTrainingChoice(submit, trigger = null) {
+  const owner = activeChat()?.id;
+  return coordinateGeneration(api.fetchApi.bind(api), state.panel, () => {
+    if (activeChat()?.id !== owner) return setStatus("The active workspace changed. Click Generate again.", "warning");
+    return submit();
+  }, setStatus, {trigger, fingerprint: () => JSON.stringify([generationUiFingerprint(), state.panel.querySelector("#promptstudio-revision")?.value])});
+}
+
 async function handleStudioTurn() {
+  const typedTurn = state.panel?.querySelector("#promptstudio-revision")?.value.trim();
+  if (!useLlmAmplification() || (!typedTurn && state.panel?.querySelector("#promptstudio-auto-generate")?.checked !== false)) {
+    return withTrainingChoice(submitStudioTurn, state.panel?.querySelector("#promptstudio-send"));
+  }
+  return submitStudioTurn();
+}
+
+async function submitStudioTurn() {
   if (!state.apiConnected) return setStatus("ComfyUI is disconnected. Prompt Studio is frozen.", "error");
   const chat = activeChat();
   const input = state.panel?.querySelector("#promptstudio-revision");
@@ -13608,7 +13630,7 @@ async function handleStudioTurn() {
         studioMessageKind: discussion ? "discussion" : "revision",
         studioDiscussionId: discussion?.id || "",
       });
-      const applied = await reviseAndMaybeGenerate({
+      const applyRevision = () => reviseAndMaybeGenerate({
         revisionOverride: instruction,
         userTextOverride: submittedUserText,
         generationAction: submittedAction,
@@ -13616,6 +13638,8 @@ async function handleStudioTurn() {
         clarificationQuestion: clarification?.question || "",
         recordRevision: false,
       });
+      const applied = state.panel.querySelector("#promptstudio-auto-generate")?.checked
+        ? await withTrainingChoice(applyRevision) : await applyRevision();
       if (!applied && !chat.referenceClarification && !input.value) input.value = text;
       saveChats();
       if (applied && discussion) {
@@ -14605,11 +14629,11 @@ function buildPanel() {
               Use latest image for LLM
             </label>
             <label><input id="promptstudio-randomize-seed" type="checkbox" ${settings.randomize_seed ? "checked" : ""} /> New seed on create / reroll</label>
-            <div class="promptstudio-action-and-constraints"><div class="promptstudio-generation-action" role="radiogroup" aria-label="Generation action">
+            <div class="promptstudio-generation-actions"><div class="promptstudio-generation-action" role="radiogroup" aria-label="Generation action">
               <label><input type="radio" name="promptstudio-generation-action" value="create" checked /><span>Create</span></label>
               <label><input type="radio" name="promptstudio-generation-action" value="edit" /><span>Edit</span></label>
             </div>
-            <button id="promptstudio-constraints" type="button" aria-haspopup="dialog" data-disable-busy>Constraints</button></div>
+            <button id="promptstudio-finalize" type="button" title="Use the current Final until Main or prompt settings change" hidden data-disable-busy>Finalize</button></div>
             <div id="promptstudio-edit-prompt-action" class="promptstudio-generation-action promptstudio-edit-prompt-action" role="radiogroup" aria-label="Editing prompt payload" hidden>
               <label><input type="radio" name="promptstudio-edit-prompt-mode" value="edit_instruction" /><span>Edit instruction</span></label>
               <label><input type="radio" name="promptstudio-edit-prompt-mode" value="full_prompt" checked /><span>Full prompt</span></label>
@@ -15547,7 +15571,7 @@ function buildPanel() {
     const factor = panel.querySelector("#promptstudio-upscale-factor").valueAsNumber;
     if (!request || !Number.isFinite(factor) || factor < 1 || factor > 16) return;
     closeUpscaleDialog();
-    queueUpscale(request.source, request.generationData, factor, request.workflowProfileId);
+    withTrainingChoice(() => queueUpscale(request.source, request.generationData, factor, request.workflowProfileId));
   });
   const plotHandoffDialog = panel.querySelector("#promptstudio-plot-handoff-dialog");
   plotHandoffDialog.addEventListener("click", (event) => {
@@ -15693,9 +15717,9 @@ function buildPanel() {
   });
   panel.querySelector("#promptstudio-send").addEventListener("click", () => handleStudioTurn());
   panel.addEventListener("change", renderRunSummary);
-  panel.querySelector("#promptstudio-reroll").addEventListener("click", () => reroll());
+  panel.querySelector("#promptstudio-reroll").addEventListener("click", event => withTrainingChoice(() => reroll(), event.currentTarget));
   panel.querySelector("#promptstudio-undo").addEventListener("click", undoPrompt);
-  panel.querySelector("#promptstudio-constraints").addEventListener("click", showPromptConstraints);
+  panel.querySelector("#promptstudio-finalize").addEventListener("click", finalizePrompt);
   panel.querySelector("#promptstudio-stop").addEventListener("click", interrupt);
   panel.querySelector("#promptstudio-use-llm-amplification").addEventListener("change", () => updateAmplificationMode());
   panel.querySelector("#promptstudio-output-length").addEventListener("input", (event) => {
@@ -15838,7 +15862,7 @@ function buildPanel() {
   });
   panel.querySelectorAll(".promptstudio-settings input, .promptstudio-settings select, .promptstudio-settings textarea")
     .forEach((element) => element.addEventListener("change", markControlsChanged));
-  RENDER_CONTROL_IDS.forEach((id) => {
+  [...RENDER_CONTROL_IDS, "promptstudio-kobold-url", "promptstudio-ollama-url", "promptstudio-llamacpp-url"].forEach((id) => {
     panel.querySelector(`#${id}`)?.addEventListener("input", refreshStatusPresentation);
   });
   panel.querySelector("#promptstudio-kobold-url").addEventListener("change", () => {

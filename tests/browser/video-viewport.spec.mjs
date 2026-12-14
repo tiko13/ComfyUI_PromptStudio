@@ -96,6 +96,21 @@ try {
   assert.ok(narrowRail.y>=narrowStage.y+narrowStage.height-1,'Stacked history does not cover player actions');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await page.screenshot({path:resolve(root,'test-results/browser/video-viewport-narrow.png')});
+  await page.setViewportSize({width:1440,height:900});
+  await card('latest').click();
+  await page.waitForFunction(()=>document.querySelector('#psvstudio-preview video')?.readyState>=2);
+  let frameUploaded=false;
+  await page.route('**/upload/image',route=>{
+    frameUploaded=route.request().postDataBuffer().includes(Buffer.from('image/png'));
+    return route.fulfill({json:{name:'capture.png'}});
+  });
+  await details.getByRole('button',{name:'Grab frame'}).click();
+  await page.waitForFunction(()=>viewportTest.activeProject().document.references.some(ref=>ref.path==='capture.png'));
+  assert.equal(frameUploaded,true);
+  await details.getByRole('button',{name:'Compose',exact:true}).click();
+  await page.locator('#psvstudio-compose').waitFor();
+  await page.getByRole('button',{name:/View takes/}).click();
+  await player.waitFor();
   assert.deepEqual(fixture.errors,[]);
   console.log('Video viewport: native playback, static thumbnails, selection, completion, keyboard, persistence, project isolation, desktop and narrow layout passed.');
 } finally {await fixture.close();}

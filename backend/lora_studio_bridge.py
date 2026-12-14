@@ -4,14 +4,19 @@ Installed as backend/lora_studio_bridge.py in Prompt Studio. Registration accept
 a short-lived capability issued by LoRA Studio, never a caller-supplied file path.
 """
 import asyncio
+import errno
 import hashlib
 import ipaddress
 import json
 import math
 from pathlib import Path
 import re
+import socket
+import struct
+import sys
 import threading
 import urllib.parse
+import urllib.error
 import urllib.request
 import uuid
 
@@ -20,16 +25,56 @@ REGISTRY = {}
 LOCK = threading.RLock()
 
 
+def _windows_trainer_absent(port):
+    """Avoid Windows' slow loopback refusal only when no listener exists."""
+    import ctypes
+
+    # GetExtendedTcpTable(TCP_TABLE_OWNER_PID_LISTENER) returns a DWORD
+    # count followed by MIB_TCP[6]ROW_OWNER_PID. Read only the network-order
+    # local port. An IPv6 dual-stack listener can also serve 127.0.0.1.
+    table = ctypes.WinDLL("iphlpapi.dll").GetExtendedTcpTable
+    for family, row in ((socket.AF_INET, struct.Struct("!8xH14x")),
+                        (socket.AF_INET6, struct.Struct("!20xH34x"))):
+        size = ctypes.c_uint32()
+        if table(None, ctypes.byref(size), False, family, 3, 0) != 122:  # ERROR_INSUFFICIENT_BUFFER
+            return False
+        data = ctypes.create_string_buffer(size.value)
+        if table(data, ctypes.byref(size), False, family, 3, 0) != 0:
+            return False
+        count, = struct.unpack_from("<I", data)
+        # Windows can reserve extra capacity or return trailing padding.
+        if not 4 + count * row.size <= size.value <= len(data):
+            return False
+        if any(row.unpack_from(data, 4 + i * row.size)[0] == port for i in range(count)):
+            return False
+    return True
+
+
+def _trainer_offline(origin):
+    if sys.platform != "win32":
+        return False
+    try:
+        return _windows_trainer_absent(urllib.parse.urlsplit(origin).port or 80)
+    except (AttributeError, OSError, ValueError, struct.error):
+        # If the OS cannot confirm absence, use the normal HTTP check.
+        return False
+
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         raise ValueError('Bridge redirects are not allowed')
 
 
-def register_checkpoint(origin, token):
+def local_origin(origin):
     parsed = urllib.parse.urlsplit(origin)
     if (parsed.scheme != 'http' or parsed.hostname not in {'127.0.0.1', 'localhost', '::1'}
             or parsed.username or parsed.password or parsed.query or parsed.fragment or parsed.path not in {'', '/'}):
         raise ValueError('LoRA Studio must be a local HTTP origin')
+    return origin.rstrip('/')
+
+
+def register_checkpoint(origin, token):
+    origin = local_origin(origin)
     if not isinstance(token, str) or not re.fullmatch(r'[a-f0-9]{64}', token):
         raise ValueError('Invalid checkpoint capability')
     request = urllib.request.Request(origin.rstrip('/') + '/api/comparison-bridge',
@@ -132,7 +177,79 @@ def register(server, classes, names):
     @server.routes.get('/promptstudio/lora-studio/capabilities')
     async def capabilities(request):
         guard(request)
-        return web.json_response({'version': VERSION, 'node': 'PS_LoraStudioCheckpoint', 'generation_reservation': 1})
+        return web.json_response({'version': VERSION, 'node': 'PS_LoraStudioCheckpoint', 'generation_reservation': 1,
+                                  'training_previews': 1, 'training_handoff': 1})
+
+    training_origin = 'http://127.0.0.1:8787'
+    last_active_origin = None
+
+    @server.routes.post('/promptstudio/lora-studio/training/connect')
+    async def training_connect(request):
+        nonlocal training_origin, last_active_origin
+        guard(request)
+        if request.content_type != 'application/json' or not 0 < (request.content_length or 0) <= 512:
+            raise web.HTTPBadRequest()
+        try:
+            data = await request.json()
+            origin = local_origin(data['origin'])
+            if data.get('active', True):
+                training_origin = last_active_origin = origin
+            elif last_active_origin == origin:
+                last_active_origin = None
+        except (TypeError, KeyError, ValueError):
+            raise web.HTTPBadRequest(text='Invalid LoRA Studio origin')
+        return web.json_response({'connected': True})
+
+    def training_request(action, payload):
+        nonlocal last_active_origin
+        origin = training_origin
+        # Never cache an idle result or bypass a previously active trainer.
+        if (not action and _trainer_offline(origin) and training_origin == origin
+                and last_active_origin != origin):
+            return {'job': None}, 200
+        url = origin + '/api/generation-handoff' + ('/' + action if action else '')
+        query = urllib.request.Request(url, data=payload, headers={'Content-Type': 'application/json'})
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+        try:
+            with opener.open(query, timeout=10) as response:
+                result = json.loads(response.read(4096))
+                if not action:
+                    last_active_origin = origin if result.get('job') else None
+                return result, 200
+        except urllib.error.HTTPError as exc:
+            if not action and exc.code == 404:
+                return {'error': 'Restart LoRA Studio when its current work finishes to enable generation choices.'}, 409
+            try:
+                return {'error': json.loads(exc.read(4096))['error']}, exc.code
+            except (KeyError, ValueError):
+                pass
+        except urllib.error.URLError as exc:
+            if not action and last_active_origin != origin and getattr(exc.reason, 'errno', None) in {errno.ECONNREFUSED, 10061}:
+                return {'job': None}, 200
+        return {'error': 'Could not verify LoRA Studio training. Check its connection and retry.'}, 503
+
+    @server.routes.get('/promptstudio/lora-studio/training')
+    @server.routes.post('/promptstudio/lora-studio/training/{action}')
+    async def training(request):
+        action = request.match_info.get('action', '')
+        payload = None
+        if action:
+            guard(request)
+            if (action not in {'begin', 'pulse', 'finish'} or request.content_type != 'application/json'
+                    or not 0 < (request.content_length or 0) <= 1024):
+                raise web.HTTPBadRequest()
+            payload = await request.read()
+            if action == 'begin':
+                try:
+                    data = json.loads(payload)
+                    if not isinstance(data, dict):
+                        raise ValueError()
+                    data['endpoint'] = local_origin('http://' + request.host)
+                    payload = json.dumps(data).encode()
+                except (TypeError, ValueError):
+                    raise web.HTTPBadRequest(text='Invalid generation request')
+        data, status = await asyncio.to_thread(training_request, action, payload)
+        return web.json_response(data, status=status, headers={'Cache-Control': 'no-store'})
 
     @server.routes.get('/promptstudio/lora-studio/generation')
     async def generation_status(request):
@@ -152,6 +269,14 @@ def register(server, classes, names):
                     raise ValueError('Invalid comparison identity')
                 async with admission:
                     result = reservation.start(comparison)
+            elif action == 'unload':
+                # Keep generation admission reserved until the trainer can reclaim memory.
+                if not reservation.authorized(data.get('token', '')):
+                    raise ValueError('Generation reservation expired')
+                await asyncio.to_thread(routes._release_comfy_models)
+                if not reservation.authorized(data.get('token', '')):
+                    raise ValueError('Generation reservation expired during unload')
+                result = {'unloaded': True}
             elif action in {'pulse', 'end'}:
                 result = reservation.pulse(data.get('token', ''), finish=action=='end')
             else:

@@ -153,10 +153,14 @@ def _atomic_bytes(path, encoded):
             pass
 
 
+def _file_signature(path):
+    stat = path.stat()
+    return [stat.st_ino, stat.st_size, stat.st_mtime_ns]
+
+
 def _parse_manifest(path, entries_key):
     path = Path(path)
-    stat = path.stat()
-    signature = (stat.st_ino, stat.st_size, stat.st_mtime_ns)
+    signature = _file_signature(path)
     cache_key = (str(path.resolve()), entries_key)
     with _MANIFEST_CACHE_LOCK:
         cached = _MANIFEST_CACHE.get(cache_key)
@@ -208,14 +212,18 @@ def _read_records(directory, manifest, entries_key, prefix, record_ids):
         seen.add(record_id)
         if selected is not None and record_id not in selected:
             continue
-        raw = _read_record_bytes(Path(directory) / filename)
-        if sha256 and hashlib.sha256(raw).hexdigest() != sha256:
-            raise ValueError(f"checksum mismatch for {filename}")
-        record = json.loads(raw)
-        if not isinstance(record, dict) or str(record.get("id") or "").strip() != record_id:
-            raise ValueError(f"record identity mismatch for {filename}")
-        records.append(record)
+        records.append(_read_record(Path(directory) / filename, record_id, sha256))
     return records
+
+
+def _read_record(path, record_id, sha256):
+    raw = _read_record_bytes(path)
+    if sha256 and hashlib.sha256(raw).hexdigest() != sha256:
+        raise ValueError(f"checksum mismatch for {path.name}")
+    record = json.loads(raw)
+    if not isinstance(record, dict) or str(record.get("id") or "").strip() != record_id:
+        raise ValueError(f"record identity mismatch for {path.name}")
+    return record
 
 
 @_serialized_read
@@ -533,7 +541,7 @@ def _compress_manifest(directory, manifest, entries_key, prefix, converted):
             path = Path(directory) / name
             if not path.exists():
                 _atomic_bytes(path, _compressed(raw))
-            if _read_record_bytes(path) != raw:
+            if name != old_name and _read_record_bytes(path) != raw:
                 raise RecoveryRequiredError("Compressed record verification failed; originals retained")
             converted[old_name] = (name, checksum)
         name, checksum = converted[old_name]
@@ -543,9 +551,35 @@ def _compress_manifest(directory, manifest, entries_key, prefix, converted):
 
 def _maintenance_state(directory):
     try:
-        return json.loads((Path(directory) / "_maintenance.json").read_bytes())
+        state = json.loads((Path(directory) / "_maintenance.json").read_bytes())
+        return state if isinstance(state, dict) else {}
     except (OSError, ValueError):
         return {}
+
+
+def _trim_checkpoints(root, retained, current_files, entries_key, budget):
+    sizes = {}
+
+    def recovery_bytes():
+        names = {entry["file"] for item in retained for entry in item["manifest"][entries_key]} - current_files
+        for name in names - sizes.keys():
+            sizes[name] = (root / name).stat().st_size
+        fallback = max(retained, key=lambda item: item["revision"])["path"].stat().st_size if retained else 0
+        return sum(sizes[name] for name in names) + sum(item["path"].stat().st_size for item in retained) + fallback
+
+    newest = max((item["revision"] for item in retained), default=None)
+    for item in sorted(retained, key=lambda item: ({"weekly": 0, "daily": 1, "recent": 2}[item["tier"]], item["revision"])):
+        if recovery_bytes() <= budget:
+            break
+        if item["revision"] != newest:
+            retained.remove(item)
+    return recovery_bytes()
+
+
+def _record_maintenance(root, index_signature, verified, result):
+    _atomic_bytes(root / "_backups" / "verified-records.json", _encoded(verified))
+    result["verified_index"] = index_signature
+    _atomic_bytes(root / "_maintenance.json", _encoded(result))
 
 
 def maintain_storage(directory, entries_key, prefix, *, now=None, budget_bytes=None, fault=None):
@@ -581,18 +615,7 @@ def maintain_storage(directory, entries_key, prefix, *, now=None, budget_bytes=N
             retained.append({**item, "path": target, "manifest": value})
         current_files = {entry["file"] for entry in current[entries_key]}
 
-        def recovery_bytes(items):
-            names = {entry["file"] for item in items for entry in item["manifest"][entries_key]} - current_files
-            fallback_bytes = max(items, key=lambda item: item["revision"])["path"].stat().st_size if items else 0
-            return sum((root / name).stat().st_size for name in names) + sum(item["path"].stat().st_size for item in items) + fallback_bytes
-
-        # Oldest weekly, then daily, then recent; protect the newest fallback.
-        newest = max((item["revision"] for item in retained), default=None)
-        for item in sorted(retained, key=lambda item: ({"weekly": 0, "daily": 1, "recent": 2}[item["tier"]], item["revision"])):
-            if recovery_bytes(retained) <= budget:
-                break
-            if item["revision"] != newest:
-                retained.remove(item)
+        recovery_size = _trim_checkpoints(root, retained, current_files, entries_key, budget)
         # Consolidate revision markers BEFORE deleting any of them.
         high = max([manifest.get("revision", 0), _high_water_revision(directory)] + [item["revision"] for item in catalog])
         for path in (root / "_backups").glob("revision_r*.json"):
@@ -611,9 +634,14 @@ def maintain_storage(directory, entries_key, prefix, *, now=None, budget_bytes=N
             _atomic_bytes(backup, _compressed(_encoded(latest["manifest"])))
             os.utime(backup, (latest["saved_at"], latest["saved_at"]))
         checkpoint("after_publish")
-        read_records(directory, current, entries_key, prefix)
-        for item in retained:
-            read_records(directory, item["manifest"], entries_key, prefix)
+        # Check every manifest, but open each immutable record only once while
+        # holding the writer lock. Checkpoints commonly share most records.
+        verified_files = set()
+        for snapshot in [current, *(item["manifest"] for item in retained)]:
+            entries = snapshot[entries_key]
+            remaining = [entry["id"] for entry in entries if entry["file"] not in verified_files]
+            read_records(directory, snapshot, entries_key, prefix, remaining)
+            verified_files.update(entry["file"] for entry in entries)
         checkpoint("before_cleanup")
         keep_records = current_files | {entry["file"] for item in retained for entry in item["manifest"][entries_key]}
         keep_indexes = {item["path"].name for item in retained}
@@ -654,20 +682,114 @@ def maintain_storage(directory, entries_key, prefix, *, now=None, budget_bytes=N
         result = {"version": 1, "migrated_at": migrated_at, "last_completed": now,
                   "legacy_expires_at": legacy_expires, "removed_files": removed_files,
                   "removed_bytes": removed_bytes, "checkpoints": len(retained),
-                  "recovery_bytes": recovery_bytes(retained), "budget_exceeded": recovery_bytes(retained) > budget}
-        _atomic_bytes(root / "_maintenance.json", _encoded(result))
+                  "recovery_bytes": recovery_size, "budget_exceeded": recovery_size > budget}
+        _record_maintenance(root, _file_signature(index),
+                            {name: _file_signature(root / name) for name in verified_files}, result)
         checkpoint("after_cleanup")
         return result
 
 
+def _maintain_immutable_store(root, entries_key, prefix, state, signature, now):
+    """Verify changed versions off-lock. Return False if legacy files require migration."""
+    index = root / "index.json"
+    backups = root / "_backups"
+    current = _parse_manifest(index, entries_key)
+    catalog = _checkpoint_catalog(root)
+    revision = current.get("revision", 0)
+    if any(item["revision"] > revision for item in catalog):
+        # A restored/legacy index may predate its backups. Full maintenance
+        # preserves their revision high-water mark before retiring any of them.
+        return False
+    retained = _retained_checkpoints([item for item in catalog if item["revision"] < revision], now)
+    for item in retained:
+        item["manifest"] = _parse_manifest(item["path"], entries_key)
+        if item["manifest"]["revision"] != item["revision"]:
+            raise RecoveryRequiredError("Recovery checkpoint revision mismatch; cleanup cancelled")
+
+    snapshots = [current, *(item["manifest"] for item in retained)]
+    backup = backups / "index.bak"
+    fallback = _parse_manifest(backup, entries_key) if backup.is_file() else None
+    if fallback:
+        snapshots.append(fallback)
+    for snapshot in snapshots:
+        _read_records(root, snapshot, entries_key, prefix, ())  # Validate paths without opening records.
+        if any(not entry.get("sha256") or not entry["file"].endswith(".json.gz") for entry in snapshot[entries_key]):
+            return False
+
+    try:
+        previous = json.loads((backups / "verified-records.json").read_bytes())
+    except (FileNotFoundError, ValueError):
+        previous = {}
+    verified = {}
+    for snapshot in snapshots:
+        for entry in snapshot[entries_key]:
+            name = entry["file"]
+            if name in verified:
+                continue
+            path = root / name
+            stamp = _file_signature(path)
+            if not isinstance(previous, dict) or previous.get(name) != stamp:
+                _read_record(path, entry["id"], entry["sha256"])
+            verified[name] = stamp
+
+    current_files = {entry["file"] for entry in current[entries_key]}
+    recovery_size = _trim_checkpoints(root, retained, current_files, entries_key, RETENTION["budget_bytes"])
+    keep_indexes = {item["path"] for item in retained}
+    keep_files = {entry["file"] for item in retained for entry in item["manifest"][entries_key]} | current_files
+    if fallback:
+        keep_files.update(entry["file"] for entry in fallback[entries_key])
+    verified = {name: verified[name] for name in keep_files}
+
+    # Plan entirely from indexes and directory entries. Remove obsolete indexes
+    # before their records so an interruption always leaves usable checkpoints.
+    obsolete = [path for path in _backup_candidates(root) if path not in keep_indexes
+                and re.fullmatch(r"index_r\d+_[0-9a-f]{64}\.json(?:\.gz)?", path.name)]
+    obsolete.extend(path for path in root.iterdir()
+                    if re.fullmatch(rf"{prefix}_[0-9a-f]{{64}}(?:_[0-9a-f]{{64}})?\.json(?:\.gz)?", path.name)
+                    and path.name not in keep_files)
+    migrated_at = state.get("migrated_at", now)
+    legacy_expires = migrated_at + 7 * 86400
+    if now >= legacy_expires:
+        obsolete.extend(path for path in backups.iterdir()
+                        if re.fullmatch(rf"(?:legacy[^/\\]*|{prefix}_[0-9a-f]{{64}})\.(?:bak|json)(?:\.gz)?", path.name))
+    # Release the writer lock between bounded batches. If a save, restore or
+    # full optimization publishes a different index, abandon the stale plan.
+    removed_bytes = 0
+    for start in range(0, len(obsolete), 16):
+        with store_lock(root):
+            if _file_signature(index) != signature:
+                return True
+            for path in obsolete[start:start + 16]:
+                if path.exists():
+                    removed_bytes += path.stat().st_size
+                    _safe_remove(root, path)
+    with store_lock(root):
+        if _file_signature(index) == signature:
+            result = {"version": 1, "migrated_at": migrated_at, "last_completed": now,
+                      "legacy_expires_at": legacy_expires, "removed_files": len(obsolete),
+                      "removed_bytes": removed_bytes, "checkpoints": len(retained),
+                      "recovery_bytes": recovery_size, "budget_exceeded": recovery_size > RETENTION["budget_bytes"]}
+            _record_maintenance(root, signature, verified, result)
+    return True
+
+
 def schedule_maintenance(directory, entries_key, prefix, legacy_path=None):
-    """Startup migrates the entire store; subsequent access schedules upkeep."""
+    """Skip unchanged indexes across restarts. Batch changes during active editing."""
     root = Path(directory)
-    if not (root / "index.json").is_file() and not (legacy_path and Path(legacy_path).is_file()):
+    index = root / "index.json"
+    try:
+        signature = _file_signature(index)
+    except FileNotFoundError:
+        signature = None
+    legacy = Path(legacy_path) if legacy_path else None
+    has_legacy = legacy and (legacy.is_file() or (signature and legacy.with_name(legacy.name + ".bak").is_file()))
+    if not signature and not has_legacy:
         return
     state = _maintenance_state(root)
+    if signature and state.get("verified_index") == signature and not has_legacy:
+        return
     last = max(state.get("last_completed", 0), state.get("last_attempt", 0))
-    if time.time() - last < MAINTENANCE_INTERVAL:
+    if time.time() - last < MAINTENANCE_INTERVAL and (not has_legacy or state.get("error")):
         return
     key = str(root.resolve())
     with _MAINTENANCE_GUARD:
@@ -677,13 +799,27 @@ def schedule_maintenance(directory, entries_key, prefix, legacy_path=None):
 
     def run():
         try:
-            with store_lock(root):
-                if time.time() - _maintenance_state(root).get("last_completed", 0) < MAINTENANCE_INTERVAL:
-                    return
-                if not (root / "index.json").exists():
-                    migrate_store(root, entries_key, prefix, "chats" if prefix == "chat" else "projects", legacy_path)
-                logging.info("Prompt Studio: optimizing entire %s history library at %s", prefix, root)
-                result = maintain_storage(root, entries_key, prefix)
+            # Serialize collectors across processes without blocking ordinary saves.
+            with store_lock(root / "_backups"):
+                stamp = None
+                if index.exists() and not has_legacy:
+                    stamp = _file_signature(index)
+                    latest = _maintenance_state(root)
+                    if latest.get("verified_index") == stamp:
+                        return
+                    try:
+                        if _maintain_immutable_store(root, entries_key, prefix, latest, stamp, time.time()):
+                            return
+                    except (ValueError, OSError):
+                        if _file_signature(index) != stamp:
+                            return
+                        raise
+                with store_lock(root):
+                    if stamp is not None and _file_signature(index) != stamp:
+                        return
+                    if not index.exists():
+                        migrate_store(root, entries_key, prefix, "chats" if prefix == "chat" else "projects", legacy_path)
+                    maintain_storage(root, entries_key, prefix)
                 # Retire the old monolith too, including installs migrated by an
                 # older release that deliberately kept this redundant source.
                 if legacy_path:
@@ -699,8 +835,6 @@ def schedule_maintenance(directory, entries_key, prefix, legacy_path=None):
                         if _json_bytes(target) != raw:
                             raise RecoveryRequiredError("Legacy source verification failed; source retained")
                         _safe_remove(root.parent, source)
-                logging.info("Prompt Studio: %s history optimized; %s recovery checkpoints, %.2f MiB retired",
-                             prefix, result["checkpoints"], result["removed_bytes"] / 1048576)
         except Exception as exc:
             logging.exception("Prompt Studio: %s history optimization failed; remaining originals retained", prefix)
             with store_lock(root):

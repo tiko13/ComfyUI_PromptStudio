@@ -34,6 +34,77 @@ class StorageRetentionTests(unittest.TestCase):
     def optimize(self, **kwargs):
         return store.maintain_storage(self.root, "chatFiles", "chat", now=self.now, **kwargs)
 
+    def background_maintenance(self):
+        with mock.patch.object(store, "MAINTENANCE_INTERVAL", 0):
+            store.schedule_maintenance(self.root, "chatFiles", "chat")
+            deadline = time.monotonic() + 8
+            while str(self.root.resolve()) in store._MAINTENANCE_RUNNING and time.monotonic() < deadline:
+                time.sleep(.01)
+            self.assertNotIn(str(self.root.resolve()), store._MAINTENANCE_RUNNING)
+        return store._maintenance_state(self.root)
+
+    def test_idle_maintenance_skips_worker_and_one_edit_only_checks_its_new_file(self):
+        for revision in range(1, 7):
+            self.save(revision)
+        self.assertNotIn("error", self.background_maintenance())
+        with mock.patch.object(threading, "Thread", side_effect=AssertionError("idle worker")):
+            self.background_maintenance()
+        unrelated = self.root / "_backups" / "index_reference.json"
+        unrelated.write_text("owner's notes")
+        snapshot = self.save(7)
+        with mock.patch.object(store, "_read_record_bytes", wraps=store._read_record_bytes) as reads:
+            self.assertNotIn("error", self.background_maintenance())
+        self.assertEqual([call.args[0].name for call in reads.call_args_list], [snapshot["chatFiles"][0]["file"]])
+        self.assertEqual(unrelated.read_text(), "owner's notes")
+        retained = {entry["file"] for entry in snapshot["chatFiles"]}
+        for item in store._checkpoint_catalog(self.root):
+            manifest = store._parse_manifest(item["path"], "chatFiles")
+            retained.update(entry["file"] for entry in manifest["chatFiles"])
+        self.assertEqual(retained, {path.name for path in self.root.glob("chat_*.json.gz")})
+
+    def test_save_during_verification_invalidates_cleanup(self):
+        old = self.save(1)
+        for revision in range(2, 6):
+            self.save(revision)
+        # A concurrent edit can make a version about to be retired current again.
+        original = store.read_records(self.root, old, "chatFiles", "chat", ["one"])[0]
+        entered, release, blocked = threading.Event(), threading.Event(), threading.Event()
+        read = store._read_record_bytes
+
+        def delayed(path):
+            if threading.current_thread().name == "promptstudio-chat-storage":
+                entered.set()
+                if not release.wait(5):
+                    blocked.set()
+                    raise TimeoutError("save blocked behind verification")
+            return read(path)
+
+        with mock.patch.object(store, "_read_record_bytes", side_effect=delayed):
+            store.schedule_maintenance(self.root, "chatFiles", "chat")
+            try:
+                self.assertTrue(entered.wait(5))
+                store.commit_record_updates(self.root, {"revision": 6}, [original], "chatFiles", "chat",
+                                            expected_revision=5)
+                self.assertFalse(blocked.is_set())
+                self.assertNotIn("error", store._maintenance_state(self.root))
+            finally:
+                release.set()
+                self.background_maintenance()
+        self.assertNotIn("error", self.background_maintenance())
+        self.assertEqual(store.read_snapshot(self.root, "chatFiles", "chat")[1][0], original)
+
+    def test_damaged_changed_record_blocks_automatic_pruning(self):
+        self.save(1)
+        self.background_maintenance()
+        for revision in range(2, 7):
+            current = self.save(revision)
+        (self.root / current["chatFiles"][0]["file"]).write_bytes(b"damaged")
+        before = set(self.root.glob("chat_*.gz")) | set(store._backup_candidates(self.root))
+        with self.assertLogs(level="ERROR"):
+            result = self.background_maintenance()
+        self.assertIn("checksum mismatch", result["error"])
+        self.assertTrue(all(path.exists() for path in before))
+
     def make_legacy(self):
         # Convert a fixture into the actual previous uncompressed storage format.
         indexes = [self.root / "index.json", *store._backup_candidates(self.root)]
@@ -94,6 +165,27 @@ class StorageRetentionTests(unittest.TestCase):
         self.assertTrue(result["budget_exceeded"])
         self.assertEqual([item["revision"] for item in store._checkpoint_catalog(self.root)], [4])
         self.assertEqual(store.read_snapshot(self.root, "chatFiles", "chat")[0]["revision"], 5)
+
+    def test_post_publish_verification_reads_each_retained_record_once(self):
+        for revision in range(1, 5):
+            self.save(revision)
+        reads = []
+        verifying = False
+        read = store._read_record_bytes
+
+        def track_stage(stage):
+            nonlocal verifying
+            verifying = stage == "after_publish"
+
+        def track_read(path):
+            if verifying:
+                reads.append(path.name)
+            return read(path)
+
+        with mock.patch.object(store, "_read_record_bytes", side_effect=track_read):
+            self.optimize(fault=track_stage)
+        self.assertCountEqual(reads, [path.name for path in self.root.glob("chat_*.json.gz")])
+        self.assertEqual(len(reads), 5)  # Four versions of one chat and one shared chat.
 
     def test_faults_leave_complete_snapshots_and_migration_resumes(self):
         for stage in ("before_publish", "after_publish", "before_cleanup", "after_cleanup"):

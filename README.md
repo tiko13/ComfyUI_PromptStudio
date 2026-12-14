@@ -256,7 +256,7 @@ The **Sessions** sidebar creates, switches, and deletes independent prompt conve
 
 ![Saved workflow, output dimensions, models and node inputs for a generated image](docs/images/screenshots/15-saved-generation-inputs.png)
 
-Chats are stored under `user-data/prompt_studio_chats/`, with an `index.json` for ordering and compressed, content-addressed JSON records. The directory is excluded from Git and is shared by browsers connected to the same ComfyUI installation. Saves use revision checks so an older browser cannot silently overwrite a newer save. A conflicting client merges with the latest store before retrying. At backend startup, both complete Image and Video libraries are automatically migrated and verified. Current sessions are preserved; recovery keeps three recent saves, daily checkpoints for seven days, and weekly checkpoints for four weeks. A 256 MiB compressed recovery budget retires oldest checkpoints first, while always preserving current data and the newest verified fallback. Cleanup runs separately from saving, at most every 30 minutes of access. Legacy migration backups are compressed and expire after seven days. Settings → General → History storage shows usage, dates, and individual-session recovery. Recovery does not recreate separately deleted media. See [storage recovery](docs/history-storage.md) for maintenance and CLI commands.
+Chats are stored under `user-data/prompt_studio_chats/`, with an `index.json` for ordering and compressed, content-addressed JSON records. The directory is excluded from Git and is shared by browsers connected to the same ComfyUI installation. Saves use revision checks so an older browser cannot silently overwrite a newer save. A conflicting client merges with the latest store before retrying. Startup migrates legacy Image and Video libraries. Automatic maintenance skips unchanged indexes and verifies changed record versions in the background. Current sessions are preserved; recovery keeps three recent saves, daily checkpoints for seven days, and weekly checkpoints for four weeks. A 256 MiB compressed recovery budget retires oldest checkpoints first, while always preserving current data and the newest verified fallback. Cleanup uses the current and recovery indexes, with changes batched at most every 30 minutes of access. Legacy migration backups are compressed and expire after seven days. Settings → General → History storage shows usage, dates, and individual-session recovery. Recovery does not recreate separately deleted media. See [storage recovery](docs/history-storage.md) for maintenance and CLI commands.
 
 The standalone page is available at the short URL:
 
@@ -857,8 +857,12 @@ content.
 
 ### Style presets
 
-Built-in styles live in `config/defaults/styles.psc`. That file is maintained by the
-repository and should not be edited for personal presets.
+Built-in styles live in `config/defaults/styles.psc`. This file and
+`config/defaults/framing.psc` use indented JSON. Each active preset has three
+editable paragraphs under `instruction`. **Intent** defines the look or view,
+**Prompt structure** explains how to describe it, and **Variation** identifies
+choices the writer can make for each scene. The loader sends the paragraphs in
+file order as plain text. Keep a preset's `name` when revising a saved selection.
 
 Manage personal or private styles under **Settings → Prompt Mutation Configuration → Additional
 style presets**. The same entries remain directly editable in `config/user/styles.json`:

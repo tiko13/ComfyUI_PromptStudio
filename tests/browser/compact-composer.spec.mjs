@@ -30,6 +30,15 @@ try{
    assert.ok(Math.abs(input.y-send.y)<3,'Input and Send share one row');
    await options.locator('summary').click();
    assert.ok(Math.abs((await composer.boundingBox()).height-size.height)<3,'More must float above the composer');
+   const menu=await options.boundingBox();
+   assert.ok(menu.x>=size.x && menu.x+menu.width<=size.x+size.width && menu.y>=0 && menu.y+menu.height<=size.y,
+     'More stays above the input and within the conversation column');
+   assert.ok(await options.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'More must fit its labels without horizontal scrolling');
+   const extras=await options.locator('.promptstudio-compose-extras button').evaluateAll(buttons=>
+     buttons.map(b=>b.getBoundingClientRect()).map(r=>[r.left,r.right]));
+   assert.equal(extras.length,3);
+   assert.ok(extras.every(([left,right],i)=>left>=menu.x && right<=menu.x+menu.width && (!i||left>=extras[i-1][1])),
+     'Undo, Stop and Reroll have separate targets inside More');
    assert.equal(await page.locator('#promptstudio-reroll').isVisible(),true);
    await page.locator('#promptstudio-auto-generate').uncheck();
    await page.keyboard.press('Escape');
@@ -41,11 +50,11 @@ try{
      await options.locator('summary').click();
      const audit=await new AxeBuilder({page}).include('.promptstudio-compose').withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
      assert.deepEqual(audit.violations.map(v=>({id:v.id,nodes:v.nodes.map(n=>n.target)})),[]);
-     await page.locator('#promptstudio-constraints').click();
-     const dialog=page.getByRole('dialog',{name:'Constraints',exact:true});await dialog.waitFor();
-     assert.equal(await options.evaluate(n=>n.open),false);
-     await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
-     assert.equal(await options.locator('summary').evaluate(n=>n===document.activeElement),true,'Modal dismissal returns to visible More');
+     const finalize=options.getByRole('button',{name:'Finalize',exact:true});
+     assert.equal(await finalize.isVisible(),true);
+     assert.equal(await finalize.isDisabled(),true,'An empty chat has no Final to accept');
+     await page.keyboard.press('Escape');
+     assert.equal(await options.locator('summary').evaluate(n=>n===document.activeElement),true,'Escape returns focus to More');
    }
  }
  await page.locator('#promptstudio-revision').fill('Long draft\nsecond line\nthird line\nfourth line\nfifth line');

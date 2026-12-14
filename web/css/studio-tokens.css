@@ -8,7 +8,7 @@
   --studio-border: rgba(255, 255, 255, 0.09);
   --studio-border-strong: rgba(151, 126, 255, 0.5);
   --studio-text: #f3f4f8;
-  --studio-muted: #9096a8;
+  --studio-muted: #a4aabd;
   --studio-accent: #8d73ff;
   --studio-accent-fill: #6750c7;
   --studio-accent-fill-hover: #725bd2;
@@ -21,13 +21,16 @@
   --studio-space-3: 12px;
   --studio-space-4: 16px;
   --studio-radius-control: 10px;
-  --studio-radius-panel: 20px;
+  --studio-radius-panel: 16px;
   --studio-control-height: 34px;
   --studio-shadow-panel: 0 28px 90px rgba(0, 0, 0, 0.62);
   --studio-font: 13px/1.45 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --studio-motion-control: 120ms;
-  --studio-motion-dialog: 180ms;
-  --studio-motion-panel: 220ms;
+  --studio-motion-control: 70ms;
+  --studio-motion-dialog: 110ms;
+  --studio-motion-panel: 110ms;
+  --studio-ease-out: cubic-bezier(.2, .8, .2, 1);
+  --studio-drawer-transition: transform var(--studio-motion-panel) var(--studio-ease-out),
+    visibility var(--studio-motion-panel);
   --ps-bg: var(--studio-bg);
   --ps-panel: var(--studio-panel);
   --ps-panel-strong: var(--studio-panel-strong);
@@ -58,9 +61,30 @@
   min-width: 0;
   max-width: 100%;
 }
-:where(#promptstudio-prompt-studio, .psvstudio-app, dialog[class*="psvstudio-"]) :is(input, select, textarea, button, a, summary):focus-visible {
+:is(#promptstudio-prompt-studio, .psvstudio-app, dialog[class*="psvstudio-"]) :is(input, select, textarea, button, a, summary):focus-visible {
   outline: 2px solid var(--studio-accent-strong);
   outline-offset: 2px;
+}
+/* Keep the ring inside clipped cards and field groups. */
+:is(#promptstudio-prompt-studio, .psvstudio-app, dialog[class*="psvstudio-"]) :is(summary, .psvstudio-shot-nav-select):focus-visible {
+  outline-offset: -3px;
+}
+:is(#promptstudio-prompt-studio, .psvstudio-app, dialog[class*="psvstudio-"]) :is(input, textarea)::placeholder {
+  color: var(--studio-muted);
+  opacity: 1;
+}
+:is(#promptstudio-prompt-studio, .psvstudio-app, dialog[class*="psvstudio-"]) :is(input[type="checkbox"], input[type="radio"], input[type="range"]) {
+  accent-color: var(--studio-accent);
+}
+/* Show the press immediately and keep feedback while the trainer answers. */
+:is(#promptstudio-prompt-studio, .psvstudio-app) :is(#promptstudio-send, #promptstudio-reroll, #psvstudio-generate)[aria-busy="true"] {
+  cursor: progress;
+  box-shadow: inset 0 0 0 2px var(--studio-accent-strong);
+  filter: brightness(1.16);
+}
+:is(#promptstudio-prompt-studio, .psvstudio-app) :is(.promptstudio-studio-switch, .psvstudio-studio-switch) button[aria-pressed="false"]:hover:not([data-available="false"]) {
+  color: var(--studio-text);
+  background-color: #ffffff10;
 }
 :where(#promptstudio-prompt-studio, .psvstudio-app) .studio-run-summary {
   color: var(--studio-muted);
@@ -94,17 +118,27 @@
      Keep the panel inside the inspector/main column's clipping boundary. */
   left: auto;
   right: 16px;
+  width: 320px;
   max-width: calc(100% - 32px);
   max-height: min(700px, 78vh);
   overflow: auto;
 }
+:is(#promptstudio-prompt-studio, .psvstudio-app) :is(.promptstudio-kobold-popover, .psvstudio-kobold-popover) :is(span, small, dt, dd) {
+  font-size: 11px;
+}
 #promptstudio-prompt-studio .promptstudio-kobold-control,
 .psvstudio-app .psvstudio-kobold-control { position: static; }
 :is(#promptstudio-job-activity,#psvstudio-job-activity) { font-size: 11px; overflow-wrap: anywhere; }
-@keyframes studio-dialog-enter { from { opacity: 0.7; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes studio-dialog-enter { from { opacity: .7; translate: 0 3px; } }
+@keyframes studio-fade-in { from { opacity: 0; } }
 :where(#promptstudio-prompt-studio, .psvstudio-app) dialog[open],
+#promptstudio-prompt-studio :is(.promptstudio-studio-settings, .promptstudio-consult-space, .promptstudio-backend-settings-dialog, .promptstudio-message-delete-dialog, .promptstudio-generation-failure-dialog, .promptstudio-video-handoff-dialog, .promptstudio-upscale-dialog):not([hidden]),
 dialog[class*="psvstudio-"][open] {
-  animation: studio-dialog-enter var(--studio-motion-dialog) ease-out;
+  animation: studio-dialog-enter var(--studio-motion-dialog) var(--studio-ease-out);
+}
+#promptstudio-prompt-studio :is(.promptstudio-mobile-scrim, .promptstudio-kobold-control[open] > .promptstudio-kobold-popover),
+.psvstudio-app :is(.psvstudio-drawer-scrim, .psvstudio-kobold-control[open] > .psvstudio-kobold-popover) {
+  animation: studio-fade-in var(--studio-motion-control) ease-out;
 }
 /* Persistent update/model status needs a stable color, not competing pulses. */
 #promptstudio-prompt-studio .promptstudio-kobold-control[data-update-active="true"] .promptstudio-kobold-dot,
