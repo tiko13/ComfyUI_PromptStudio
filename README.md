@@ -1037,11 +1037,11 @@ When the optional `PromptStudio_Video` companion is installed, send a generated 
 
 Prompt Studio can be opened from another device on the same private network. Because the standalone interface uses ComfyUI's workflow, queue, history, image, and WebSocket APIs, LAN mode protects the complete remotely reachable ComfyUI server rather than only the Prompt Studio HTML page. Requests from the machine running ComfyUI continue to work without a password.
 
-Set a password of at least 12 characters before starting ComfyUI, then listen on all local interfaces:
+From the ComfyUI root directory, set a password of at least 12 characters and start ComfyUI with its virtual environment. This PowerShell example listens on all local interfaces.
 
 ```powershell
 $env:PROMPT_STUDIO_LAN_PASSWORD = "replace-with-a-long-unique-password"
-E:\EasyDiffusion\ComfyUI\venv\Scripts\python.exe E:\EasyDiffusion\ComfyUI\main.py --listen 0.0.0.0 --port 8188
+.\venv\Scripts\python.exe .\main.py --listen 0.0.0.0 --port 8188
 ```
 
 Open Prompt Studio from a LAN device by replacing the example address with the ComfyUI machine's private IPv4 or IPv6 address:

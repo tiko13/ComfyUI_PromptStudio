@@ -22,7 +22,7 @@ try {
     t.openDirector("project");
     t.directorSession().draft_attachments = [{id: "dress", path: "imports/dress.png", name: "Dress", usage: "auto"}];
   });
-  await page.locator("#psvstudio-director-input").fill("Make her wear this dress");
+  await page.locator("#psvstudio-director-input").fill("Put the pictured dress on her");
   await page.evaluate(() => window.semanticVideo.sendDirectorMessage());
   assert.equal(await page.evaluate(() => window.semanticVideo.activeProject().document.references.length), 0);
   assert.equal(await page.evaluate(() => window.semanticVideo.directorSession().semanticClarification.question), "Which woman should wear the dress?");
@@ -31,7 +31,7 @@ try {
   await fixture.context.route("**/director/chat", route => route.fulfill({json: {status: "completed", message: "Ready for review.", proposal: null}}));
   await page.locator("#psvstudio-director-input").fill("The woman on the left");
   await page.evaluate(() => window.semanticVideo.sendDirectorMessage());
-  assert.match(calls.at(-1).user_text, /Make her wear this dress/);
+  assert.match(calls.at(-1).user_text, /Put the pictured dress on her/);
   assert.match(calls.at(-1).user_text, /woman on the left/);
   assert.ok(calls.at(-1).supported_roles.subject.includes("garment"));
   const reference = await page.evaluate(() => window.semanticVideo.activeProject().document.references[0]);

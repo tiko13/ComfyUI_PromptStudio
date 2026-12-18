@@ -12,7 +12,7 @@ Suggested first selection: 01 overview, 04 watercolor, 07 edit, 09 reference rol
 - Single/multiple reference screenshots show staged inputs. The single Krea edit was not executed; the setup check reported an installed-node compatibility problem involving target_latent.
 - The five reusable configuration forms are unsaved examples and were canceled. The model/LoRA controls and profile editor are configuration demonstrations, not inference validation.
 - Canvas diagrams use real registered nodes in an unsaved scratch graph. They are focused wiring fragments, with some required ports intentionally outside the fragment. They are not complete runnable workflows or execution results.
-- Llama.cpp was restored as provider and Keep models loaded remained enabled for the user's separate-GPU setup. No ComfyUI restart or model installation was performed.
+- The local backend screenshot demonstrates Llama.cpp with Keep models loaded enabled. No ComfyUI restart or model installation was performed.
 
 ## Remaining UI coverage
 

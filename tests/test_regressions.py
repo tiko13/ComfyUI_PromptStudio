@@ -1802,12 +1802,12 @@ class RegressionTests(unittest.TestCase):
             "",
             "Clean",
             "Disabled",
-            "A woman with dark wavy hair",
-            "Make her hair blonde",
+            "A violinist with dark wavy hair",
+            "Give the violinist silver hair",
         )
         main_revision = self.nodes._build_main_revision_prompt(
-            "A woman with dark wavy hair",
-            "Make her hair blonde",
+            "A violinist with dark wavy hair",
+            "Give the violinist silver hair",
             "Disabled",
         )
 
@@ -2269,8 +2269,8 @@ class RegressionTests(unittest.TestCase):
         self.assertEqual(build_render.call_args.kwargs["target_output_length"], 20)
 
     def test_first_main_prompt_is_semantically_created_before_rendering(self):
-        request = "a picture of a red chair in style of Monet"
-        expected = "A red chair in the style of Monet."
+        request = "a picture of a brass telescope in the style of a woodcut"
+        expected = "A brass telescope in the style of a woodcut."
         with mock.patch.object(
             self.routes,
             "_generate_kcpp",

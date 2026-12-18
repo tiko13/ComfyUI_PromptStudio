@@ -10,6 +10,7 @@ const origin=process.env.COMFYUI_ORIGIN||'http://127.0.0.1:8188';
 const out=resolve(root,'test-results/pose-matrix');await mkdir(out,{recursive:true});
 const session=JSON.parse(await readFile(resolve(process.env.POSE_SESSION||resolve(root,'test-results/pose-leg-debug/session.json')),'utf8'));
 const saved=session.messages.at(-1),reference=saved.qwenReferences[0];
+const syntheticScene='Full-body photograph of an adult track coach wearing an orange windbreaker, navy trousers and white sneakers on a blue running track. Soft morning light.';
 const minimal="Change the person's pose to match the supplied pose guide. Preserve their identity, clothing, and the surrounding scene.";
 const json=async p=>JSON.parse((await readFile(p,'utf8')).replace(/^\uFEFF/,''));
 async function api(path,body){const r=await fetch(origin+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});const v=await r.json();if(!r.ok)throw Error(JSON.stringify(v));return v;}
@@ -91,7 +92,7 @@ if(['inpaint','inpaint-broad','inpaint-vision'].includes(stage)){
  },[gs.original.data,gs.edited.data,stage!=='inpaint']);const bytes=Buffer.from(url.split(',')[1],'base64');await writeFile(resolve(out,stage+'-mask.png'),bytes);mask=await upload(stage+'-mask',bytes);
  }finally{await f.close();}
  for(const semantic of [false,true]){
-  const g=graph({image:gs.edited.image,strength:1,prompt:semantic?minimal:'Full-body photograph of an adult blonde woman wearing a yellow top, short black skirt and green wedge shoes, outdoors on a cobblestone path with a wooden fence and trees. Natural daylight.'});
+  const g=graph({image:gs.edited.image,strength:1,prompt:semantic?minimal:syntheticScene});
   g.validation_mask={class_type:'LoadImageMask',inputs:{image:mask.subfolder+'/'+mask.filename,channel:'red'}};
   g.ps_structure_apply.inputs.inpaint_image=['20',0];g.ps_structure_apply.inputs.mask=['validation_mask',0];
   if(stage==='inpaint-vision')delete g['8'].inputs.vae;
@@ -100,9 +101,8 @@ if(['inpaint','inpaint-broad','inpaint-vision'].includes(stage)){
  }
 }
 if(stage==='conditioning'){
- const scene='Full-body photograph of an adult blonde woman wearing a yellow top, black skirt and green shoes, outdoors on a cobblestone path with a wooden fence and trees. Natural daylight.';
  for(const [label,strength,image] of [['create-off',0,gs.edited.image],['create-edited',1,gs.edited.image],['create-original',1,gs.original.image]]){
-  const g=graph({image,strength,prompt:scene});delete g['8'].inputs['images.image_1'];
+  const g=graph({image,strength,prompt:syntheticScene});delete g['8'].inputs['images.image_1'];
   g.validation_latent={class_type:'EmptySD3LatentImage',inputs:{width:1408,height:800,batch_size:1}};g['10'].inputs.latent_image=['validation_latent',0];
   await run(label,g,label==='create-original'?gs.original.data:gs.edited.data);
  }
@@ -111,7 +111,7 @@ if(stage==='visual'){
  for(const [label,strength,prompt] of [
   ['visual-off',0,'Change the person in <image1> to match the body pose in <image2>. Preserve the identity, clothing and background of <image1>. <image2> is only a skeleton pose guide, not an appearance reference.'],
   ['visual-control',1,'Change the person in <image1> to match the body pose in <image2>. Preserve the identity, clothing and background of <image1>. <image2> is only a skeleton pose guide, not an appearance reference.'],
-  ['visual-replace',1,'Replace the existing body pose of the woman in <image1> with the skeleton pose in <image2>. Move her arms and legs to their new positions; remove the old arms and legs and fill the vacated areas with the surrounding background. The result must show one woman with exactly two arms and two legs. Keep her face, hair, yellow top, short black skirt and green shoes unchanged.'],
+  ['visual-replace',1,'Replace the existing body pose of the woman in <image1> with the skeleton pose in <image2>. Move her arms and legs to their new positions; remove the old arms and legs and fill the vacated areas with the surrounding background. The result must show one woman with exactly two arms and two legs. Keep her face, hair, jacket, trousers and sneakers unchanged.'],
   ['direct-action',1,'Repose the woman: extend both arms sideways and move both knees and feet far to the left of her hips, matching the pose control. Keep the same woman, outfit and background.'],
  ]){
   const g=graph({image:gs.edited.image,strength,prompt});
@@ -120,7 +120,7 @@ if(stage==='visual'){
  }
 }
 if(stage==='action'){
- const prompt='Make the woman jump sideways, with both feet off the ground and both legs swung toward the left side of the image, matching the pose guide. Extend both arms horizontally. Replace the old leg positions with cobblestone background. Keep her identity, yellow top, short black skirt, green shoes and the existing scene.';
+ const prompt='Make the woman jump sideways, with both feet off the ground and both legs swung toward the left side of the image, matching the pose guide. Extend both arms horizontally. Fill the vacated area with the track surface. Preserve her identity, running gear and surroundings.';
  for(const strength of [.8,1.5,2])await run('action-'+strength,graph({image:gs.edited.image,strength,prompt}),gs.edited.data);
 }
 if(stage==='vision-only'){
@@ -192,7 +192,7 @@ if(stage==='male-leg'){
 if(stage==='two-stage'){
  const draft=await json(resolve(out,'vision-source.json'));
  for(const strength of [0,.8]){
-  const g=graph({strength,image:gs.edited.image,prompt:'Edit <image1>. Replace the woman\'s facial identity, hairstyle and outfit with those of the woman in <image2>: the same face, blonde high bun, fitted yellow scoop-neck top, short black skirt, dark wristwatch and green wedge shoes. Preserve the exact body pose and limb positions from <image1>, including both legs extending toward image-left. Take appearance only from <image2>, never its standing pose. Keep the background of <image1>.'});
+  const g=graph({strength,image:gs.edited.image,prompt:'Edit <image1>. Replace the woman\'s facial identity, hairstyle and outfit with those of the woman in <image2>: the same face, cropped silver hair, orange windbreaker, navy trousers, digital stopwatch and white sneakers. Preserve the exact body pose and limb positions from <image1>, including both legs extending toward image-left. Take appearance only from <image2>, never its standing pose. Keep the background of <image1>.'});
   g.validation_identity=structuredClone(g['20']);g['20'].inputs.image_ref=JSON.stringify(draft.image);
   g['8'].inputs['images.image_2']=['validation_identity',0];
   await run('two-stage-'+strength,g,gs.edited.data);
@@ -229,7 +229,7 @@ if(stage==='scenarios'||stage==='visual-scenarios'){
   }
   if(name==='default'){
    delete g['8'].inputs['images.image_1'];
-   g['4'].inputs.prompt='Full-body photograph of an adult blonde woman wearing a yellow top, black skirt and green shoes, outdoors on a cobblestone path with a wooden fence and trees. Natural daylight.';
+   g['4'].inputs.prompt=syntheticScene;
    g.validation_latent={class_type:'EmptySD3LatentImage',inputs:{width:1408,height:800,batch_size:1}};g['10'].inputs.latent_image=['validation_latent',0];
   }
   await run((stage==='visual-scenarios'?'visual-':'')+name+'-'+seed,g,c.data);

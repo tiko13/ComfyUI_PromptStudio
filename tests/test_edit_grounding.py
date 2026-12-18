@@ -10,7 +10,7 @@ from test_regressions import load_modules
 GROUNDING = {
     "observations": "The requested dress is green, sleeveless, with a square neckline and a satin-like sheen.",
     "resolved_instruction": "Replace the woman's dress with a green sleeveless dress with a square neckline and a satin-like sheen.",
-    "edit_instruction": "Replace the woman's dress in image 1 with the dress in image 2. Preserve her face, pose, and background.",
+    "edit_instruction": "Transfer the green garment from image 2 to the figure in image 1. Keep the pose and setting unchanged.",
     "uncertainty": "The back of the dress is not visible.",
     "needs_clarification": False,
     "already_satisfied": False,
@@ -61,7 +61,7 @@ class EditGroundingTests(unittest.TestCase):
         for mode in ("revise_main", "revise"):
             with self.subTest(mode=mode), mock.patch.object(self.routes, "_generate_kcpp", return_value="A woman wears a green sleeveless dress beside a red book.") as call:
                 result = self.routes._revise({
-                    "mode": mode, "revision": "Replace her dress with the dress in image 2",
+                    "mode": mode, "revision": "Use image 2 as the source for the new garment",
                     "current_prompt": "A woman wears a red dress beside a red book.",
                     "embellishment_level": "None", "reference_grounding": GROUNDING,
                 })

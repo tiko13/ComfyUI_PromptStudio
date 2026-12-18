@@ -9,7 +9,7 @@ from test_regressions import load_modules
 
 class SemanticReferenceTests(unittest.TestCase):
     def payload(self):
-        return {"user_text": "Make her wear this dress", "source_image": {"filename": "source.png"},
+        return {"user_text": "Put the pictured dress on her", "source_image": {"filename": "source.png"},
                 "attachments": [{"filename": "dress.png"}], "supported_roles": {"clothing": "Clothing"}}
 
     def test_source_and_donor_are_distinct_and_only_one_attachment_is_accepted(self):

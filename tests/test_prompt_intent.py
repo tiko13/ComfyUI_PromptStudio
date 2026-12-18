@@ -231,53 +231,53 @@ class PromptIntentProductionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "span index"):
                 self.routes._revise(data)
 
-    def blonde_delta(self):
+    def silver_hair_delta(self):
         return {"version": 1, "base_revision": 0, "needs_clarification": False,
-                "edit_scope": {"kind": "local", "targets": ["hair"], "evidence": "make her blonde", "spans": [
-                    {"stage": "main", "text": "young woman", "target": "hair"},
-                    {"stage": "final", "text": "young woman", "target": "hair"}]}, "operations": []}
+                "edit_scope": {"kind": "local", "targets": ["hair"], "evidence": "give the pilot silver hair", "spans": [
+                    {"stage": "main", "text": "test pilot", "target": "hair"},
+                    {"stage": "final", "text": "test pilot", "target": "hair"}]}, "operations": []}
 
     def test_first_change_retries_bad_evidence_and_keeps_both_prompts_outside_span_exact(self):
-        main = "A young woman standing in an office."
-        final = "A young woman in a blouse in an office, holding papers. Flat light."
-        valid = self.blonde_delta()
-        for invalid in (None, "", {"quote": "make her blonde"}, "x" * 8193, "Make the woman blonde."):
+        main = "A test pilot standing in a hangar."
+        final = "A test pilot in a flight suit in a hangar, holding a map. Flat light."
+        valid = self.silver_hair_delta()
+        for invalid in (None, "", {"quote": "give the pilot silver hair"}, "x" * 8193, "Make the pilot silver-haired."):
             with self.subTest(evidence=repr(invalid)[:60]):
                 malformed = copy.deepcopy(valid)
                 malformed["edit_scope"]["evidence"] = invalid
-                responses = [malformed, valid, {"replacements": [{"span": 0, "text": "blonde young woman"}]},
-                             {"replacements": [{"span": 0, "text": "blonde young woman"}]}]
-                data = {"intent_tracking": True, "intent_turn_id": "u2", "intent_user_text": "make her blonde",
-                        "revision": "Make the woman blonde.", "mode": "revise_main", "current_prompt": main,
+                responses = [malformed, valid, {"replacements": [{"span": 0, "text": "silver-haired test pilot"}]},
+                             {"replacements": [{"span": 0, "text": "silver-haired test pilot"}]}]
+                data = {"intent_tracking": True, "intent_turn_id": "u2", "intent_user_text": "give the pilot silver hair",
+                        "revision": "Make the pilot silver-haired.", "mode": "revise_main", "current_prompt": main,
                         "current_main_prompt": main, "current_final_prompt": final}
                 with mock.patch.object(self.routes, "_consult", side_effect=[json.dumps(item) for item in responses]) as consult:
-                    self.assertEqual(self.routes._revise(data), main.replace("young woman", "blonde young woman"))
+                    self.assertEqual(self.routes._revise(data), main.replace("test pilot", "silver-haired test pilot"))
                     metadata = data["_promptstudio_intent_result"]["intent_provenance"]
                     self.assertEqual(metadata["revision"], 1)
-                    self.assertEqual(metadata["edit_scope"]["evidence"]["quote"], "make her blonde")
+                    self.assertEqual(metadata["edit_scope"]["evidence"]["quote"], "give the pilot silver hair")
                     self.assertEqual(metadata["locked_literals"], [])
                     second = {**data, "mode": "revise", "current_prompt": final, "intent_provenance": metadata}
-                    self.assertEqual(self.routes._revise(second), final.replace("young woman", "blonde young woman"))
+                    self.assertEqual(self.routes._revise(second), final.replace("test pilot", "silver-haired test pilot"))
                 self.assertEqual(consult.call_count, 4, "Final must reuse the classified turn")
                 self.assertIn("Validation error:", consult.call_args_list[1].args[1])
                 main_args = consult.call_args_list[2].args
                 main_context = (main_args[0]["messages"], main_args[1])
-                self.assertNotIn("holding papers", str(main_context), "Final content must not enter the Main writer")
-                self.assertEqual(json.loads(main_args[0]["messages"][0]["text"])["instruction"], "make her blonde")
+                self.assertNotIn("holding a map", str(main_context), "Final content must not enter the Main writer")
+                self.assertEqual(json.loads(main_args[0]["messages"][0]["text"])["instruction"], "give the pilot silver hair")
 
     def test_classifier_exhaustion_preserves_input_and_never_calls_prompt_writer(self):
-        data = {"intent_tracking": True, "intent_provenance": intent.empty_intent(), "revision": "make her blonde"}
+        data = {"intent_tracking": True, "intent_provenance": intent.empty_intent(), "revision": "give the pilot silver hair"}
         before = copy.deepcopy(data)
-        bad = self.blonde_delta()
+        bad = self.silver_hair_delta()
         bad["edit_scope"]["evidence"] = None
         with mock.patch.object(self.routes, "_consult", return_value=json.dumps(bad)) as consult:
             with self.assertRaisesRegex(ValueError, "after retrying; your existing prompts were kept"):
-                self.routes._prepare_image_intent(data, "revise_main", "A young woman.", "A young woman.", "make her blonde")
+                self.routes._prepare_image_intent(data, "revise_main", "A test pilot.", "A test pilot.", "give the pilot silver hair")
         self.assertEqual(consult.call_count, 2)
         self.assertEqual(data, before)
 
     def test_classifier_retries_ambiguous_spans_and_stale_revision(self):
-        valid = self.blonde_delta()
+        valid = self.silver_hair_delta()
         for change in (lambda d: d.update(base_revision=99),
                        lambda d: d["edit_scope"]["spans"][0].update(text="her hair"),
                        lambda d: d["edit_scope"]["spans"].pop(),
@@ -286,7 +286,7 @@ class PromptIntentProductionTests(unittest.TestCase):
             invalid = copy.deepcopy(valid)
             change(invalid)
             with mock.patch.object(self.routes, "_consult", side_effect=[json.dumps(invalid), json.dumps(valid)]) as consult:
-                result = self.routes._prepare_image_intent({"intent_tracking": True}, "revise_main", "A young woman.", "A young woman.", "make her blonde")
+                result = self.routes._prepare_image_intent({"intent_tracking": True}, "revise_main", "A test pilot.", "A test pilot.", "give the pilot silver hair")
             self.assertEqual(result["revision"], 1)
             self.assertEqual(consult.call_count, 2)
 
@@ -298,17 +298,17 @@ class PromptIntentProductionTests(unittest.TestCase):
         self.assertEqual(consult.call_count, 1)
 
     def test_scoped_replacement_retries_literal_violation_without_reclassifying(self):
-        delta = self.blonde_delta()
-        metadata = intent.apply_classified_delta(None, delta, mode="revise_main", user_text="make her blonde", turn_id="u2",
-                                                  current_main="A young woman.", current_final="A young woman.")
-        metadata["locked_literals"] = [{"id": "legacy-subject", "kind": "name", "text": "young woman",
-                                        "evidence": {"source": "user", "turn_id": "u1", "quote": "young woman"}}]
-        responses = [{"replacements": [{"span": 0, "text": "young blonde woman"}]},
-                     {"replacements": [{"span": 0, "text": "blonde young woman"}]}]
-        data = {"mode": "revise_main", "current_prompt": "A young woman.", "revision": "make her blonde",
+        delta = self.silver_hair_delta()
+        metadata = intent.apply_classified_delta(None, delta, mode="revise_main", user_text="give the pilot silver hair", turn_id="u2",
+                                                  current_main="A test pilot.", current_final="A test pilot.")
+        metadata["locked_literals"] = [{"id": "legacy-subject", "kind": "name", "text": "test pilot",
+                                        "evidence": {"source": "user", "turn_id": "u1", "quote": "test pilot"}}]
+        responses = [{"replacements": [{"span": 0, "text": "test silver-haired pilot"}]},
+                     {"replacements": [{"span": 0, "text": "silver-haired test pilot"}]}]
+        data = {"mode": "revise_main", "current_prompt": "A test pilot.", "revision": "give the pilot silver hair",
                 "intent_turn_id": "u2", "intent_provenance": metadata}
         with mock.patch.object(self.routes, "_consult", side_effect=[json.dumps(item) for item in responses]) as consult:
-            self.assertEqual(self.routes._revise(data), "A blonde young woman.")
+            self.assertEqual(self.routes._revise(data), "A silver-haired test pilot.")
         self.assertEqual(consult.call_count, 2)
         self.assertIn("locked_literal_changed", consult.call_args.args[1])
 
@@ -325,14 +325,14 @@ class PromptIntentProductionTests(unittest.TestCase):
 
     def test_existing_literal_cannot_be_split_by_an_attribute_edit_span(self):
         metadata = intent.empty_intent()
-        metadata["locked_literals"] = [{"id": "legacy", "kind": "name", "text": "young woman",
-                                        "evidence": {"source": "user", "turn_id": "u1", "quote": "young woman"}}]
-        valid = self.blonde_delta()
+        metadata["locked_literals"] = [{"id": "legacy", "kind": "name", "text": "test pilot",
+                                        "evidence": {"source": "user", "turn_id": "u1", "quote": "test pilot"}}]
+        valid = self.silver_hair_delta()
         invalid = copy.deepcopy(valid)
-        invalid["edit_scope"]["spans"][0]["text"] = "woman"
+        invalid["edit_scope"]["spans"][0]["text"] = "pilot"
         with mock.patch.object(self.routes, "_consult", side_effect=[json.dumps(invalid), json.dumps(valid)]) as consult:
-            result = self.routes._prepare_image_intent({"intent_provenance": metadata}, "revise_main", "A young woman.", "A young woman.", "make her blonde")
-        self.assertEqual(result["edit_scope"]["spans"][0]["text"], "young woman")
+            result = self.routes._prepare_image_intent({"intent_provenance": metadata}, "revise_main", "A test pilot.", "A test pilot.", "give the pilot silver hair")
+        self.assertEqual(result["edit_scope"]["spans"][0]["text"], "test pilot")
         self.assertIn("select the entire literal", consult.call_args.args[1])
 
     def test_control_review_retries_unknown_constraints(self):
@@ -385,9 +385,9 @@ class PromptIntentProductionTests(unittest.TestCase):
         self.assertEqual(metadata["exclusions"][0]["text"], "lamp")
 
     def test_conversation_router_retries_invalid_confidence(self):
-        valid = {"route": "mutate_now", "confidence": 1, "resolved_instruction": "Make the woman blonde.", "reason": "Explicit change"}
+        valid = {"route": "mutate_now", "confidence": 1, "resolved_instruction": "Make the pilot silver-haired.", "reason": "Explicit change"}
         with mock.patch.object(self.routes, "_consult", side_effect=[json.dumps({**valid, "confidence": True}), json.dumps(valid)]) as consult:
-            self.assertEqual(self.routes._studio_turn_route({"user_text": "make her blonde"})["route"], "mutate_now")
+            self.assertEqual(self.routes._studio_turn_route({"user_text": "give the pilot silver hair"})["route"], "mutate_now")
         self.assertEqual(consult.call_count, 2)
 
     def test_legacy_caller_keeps_existing_response_and_does_not_run_intent_classifier(self):

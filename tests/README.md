@@ -4,9 +4,9 @@ Prompt Studio runs without Video Studio. Only Video Studio has a hard dependency
 on Prompt Studio. The default Python, JavaScript and browser suites test Prompt
 Studio independently, even when a sibling Video Studio checkout exists.
 
-Run `python -B -m unittest discover -s tests`, `npm test`, `npm run check:types`
-and `npm run test:browser` from this repository. On the usual Windows installation,
-use `E:\EasyDiffusion\ComfyUI\venv\Scripts\python.exe` for Python commands.
+Activate the ComfyUI virtual environment first. From this repository, run
+`python -B -m unittest discover -s tests`, `npm test`, `npm run check:types`
+and `npm run test:browser`.
 
 Set `STUDIO_TEST_VIDEO=1` to also run companion integration checks against a
 sibling `PromptStudio_Video` checkout. This is explicit opt-in, not automatic

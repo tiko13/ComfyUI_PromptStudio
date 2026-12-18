@@ -56,10 +56,10 @@ def main():
     pose = Image.new("RGB", (512, 512), "#eeeeee"); person(ImageDraw.Draw(pose), 256, True)
     refs = {name: upload(name + ".png", picture) for name, picture in (("source", source), ("pair", pair), ("dress", dress), ("pose", pose))}
     cases = [
-        ("dress", "source", "dress", "Make her wear this dress", "assigned", "clothing"),
-        ("polite", "source", "dress", "Could you please make her wear this dress?", "assigned", "clothing"),
+        ("dress", "source", "dress", "Put the pictured dress on her", "assigned", "clothing"),
+        ("polite", "source", "dress", "Could you please put the pictured dress on her?", "assigned", "clothing"),
         ("pose", "source", "pose", "Make her raise her arms like the person in this reference", "assigned", "pose"),
-        ("ambiguity", "pair", "dress", "Make her wear this dress", "clarify", ""),
+        ("ambiguity", "pair", "dress", "Put the pictured dress on her", "clarify", ""),
         ("discussion", "source", "dress", "Would this dress suit her? Please only discuss, do not change anything.", "discuss", ""),
         ("partial", "source", "dress", "Use only the white dot pattern from this reference on her existing blue dress; preserve the blue color and cut", "assigned", None),
     ]
@@ -74,7 +74,7 @@ def main():
         if role is not None: assert result["role"] == role, (name, result)
     assignment = results[0]["result"]
     prompt = api("/promptstudio/prompt-studio/qwen-edit-prompt", {**SETTINGS, "model": "qwen_image_2_1",
-        "user_text": "Make her wear this dress", "source_image": refs["source"],
+        "user_text": "Put the pictured dress on her", "source_image": refs["source"],
         "references": [{"image": refs["dress"], "role": assignment["role"], "instruction": assignment["instruction"]}]})
     (OUT / "prepared-edit.json").write_text(json.dumps({"source": refs["source"], "reference": refs["dress"], **prompt}, indent=2), encoding="utf-8")
     assert "<image1>" in prompt["prompt"] and "<image2>" in prompt["prompt"]

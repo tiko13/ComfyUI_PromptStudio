@@ -82,6 +82,9 @@ Desktop.ini
 /storage-state*.json
 /storageState*.json
 
+# Legacy node snapshots may contain saved chats and workflows.
+/node.zip
+
 # Prompt Studio runtime state
 prompt_studio_model_metadata/
 reference_models/

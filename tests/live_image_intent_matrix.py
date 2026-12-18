@@ -35,31 +35,31 @@ def run(url):
             return new_main, new_final, data["_promptstudio_intent_result"]["intent_provenance"]
 
         with mock.patch.object(routes, "_consult", side_effect=capture):
-            created = routes._prepare_image_intent(settings, "create_main", "", "", "A young woman stands in an office")
+            created = routes._prepare_image_intent(settings, "create_main", "", "", "A test pilot stands in a hangar")
             assert not created["locked_literals"], created
             print("PASS ordinary creation does not invent literal locks", flush=True)
 
-            main = "A young woman standing in an office."
-            final = "A young woman in a plain blouse in an office. Flat overhead light."
-            blonde_main, blonde_final, metadata = edit(main, final, "make her blonde", "blonde", created)
-            assert "blonde" in blonde_main.lower() and "blonde" in blonde_final.lower()
-            assert blonde_final.endswith("in an office. Flat overhead light."), blonde_final
+            main = "A test pilot standing in a hangar."
+            final = "A test pilot in a flight suit in a hangar. Flat overhead light."
+            silver_main, silver_final, metadata = edit(main, final, "give the pilot silver hair", "silver-haired", created)
+            assert "silver-haired" in silver_main.lower() and "silver-haired" in silver_final.lower()
+            assert silver_final.endswith("in a hangar. Flat overhead light."), silver_final
             assert not metadata["locked_literals"], metadata
             print("PASS first attribute edit preserves unrelated content", flush=True)
 
             legacy = {**created, "locked_literals": [
-                {"id": "subject_young_woman", "kind": "name", "text": "young woman",
-                 "evidence": {"source": "user", "turn_id": "old", "quote": "young woman"}},
-                {"id": "setting_office", "kind": "visible_text", "text": "office",
-                 "evidence": {"source": "user", "turn_id": "old", "quote": "office"}}]}
-            legacy_main, legacy_final, _ = edit(main, final, "make her blonde", "legacy-blonde", legacy)
-            assert legacy_main == main.replace("young woman", "blonde young woman"), legacy_main
-            assert legacy_final == final.replace("young woman", "blonde young woman"), legacy_final
+                {"id": "subject_test_pilot", "kind": "name", "text": "test pilot",
+                 "evidence": {"source": "user", "turn_id": "old", "quote": "test pilot"}},
+                {"id": "setting_hangar", "kind": "visible_text", "text": "hangar",
+                 "evidence": {"source": "user", "turn_id": "old", "quote": "hangar"}}]}
+            legacy_main, legacy_final, _ = edit(main, final, "give the pilot silver hair", "legacy-silver-haired", legacy)
+            assert legacy_main == main.replace("test pilot", "silver-haired test pilot"), legacy_main
+            assert legacy_final == final.replace("test pilot", "silver-haired test pilot"), legacy_final
             print("PASS existing chats with old descriptor locks accept attribute additions", flush=True)
 
-            brunette_main, brunette_final, metadata = edit(blonde_main, blonde_final, "make her brunette instead", "brunette", metadata)
-            assert "brunette" in brunette_main.lower() and "brunette" in brunette_final.lower()
-            assert "blonde" not in brunette_main.lower() and "blonde" not in brunette_final.lower(), (brunette_main, brunette_final, metadata)
+            auburn_main, auburn_final, metadata = edit(silver_main, silver_final, "give the pilot auburn hair instead", "auburn", metadata)
+            assert "auburn" in auburn_main.lower() and "auburn" in auburn_final.lower()
+            assert "silver-haired" not in auburn_main.lower() and "silver-haired" not in auburn_final.lower(), (auburn_main, auburn_final, metadata)
             print("PASS subsequent change replaces the old attribute", flush=True)
 
             final = "A cat by a window, beside a brass lamp. Soft daylight."
@@ -84,7 +84,7 @@ def run(url):
             assert '"Zostaň tu!"' in new_main and "Alice" in new_main and new_final.endswith(" A dog sleeps.")
             print("PASS proper names and multilingual visible text survive local edits", flush=True)
 
-            answer = routes._studio_turn_route({**settings, "user_text": "Would blonde hair suit her? Do not change the prompt yet.", "chat_initialized": True})
+            answer = routes._studio_turn_route({**settings, "user_text": "Would silver hair suit the pilot? Do not change the prompt yet.", "chat_initialized": True})
             assert answer["route"] in {"discuss", "clarify"}, answer
             print("PASS a discussion question does not authorize an edit", flush=True)
         print(f"PASS live matrix ({len(calls)} structured model responses)", flush=True)

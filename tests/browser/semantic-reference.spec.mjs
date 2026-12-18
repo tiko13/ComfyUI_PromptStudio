@@ -69,13 +69,13 @@ try {
   assert.equal(uploads, 0);
   await paste();
   clarify = true;
-  await send("Make her wear this dress");
+  await send("Put the pictured dress on her");
   assert.equal((await chat()).qwenEditReferences.length, 0);
   assert.equal((await chat()).referenceClarification.semanticAttachment.filename, "donor-1.png");
   assert.equal(edits.length, 0);
   clarify = false;
   await send("The woman on the left");
-  assert.match(calls.at(-1).user_text, /Make her wear this dress/);
+  assert.match(calls.at(-1).user_text, /Put the pictured dress on her/);
   assert.match(calls.at(-1).user_text, /woman on the left/);
   assert.equal(edits.at(-1).references[0].role, "clothing");
   assert.equal(edits.at(-1).source_image.filename, "source.png");
@@ -137,7 +137,7 @@ try {
   assert.match(full.output.p.inputs.prompt, /photo_2/);
   await paste();
   clarify = true;
-  await send("Make her wear this dress");
+  await send("Put the pictured dress on her");
   assert.ok((await chat()).referenceClarification?.semanticAttachment);
   await page.getByRole("button", {name: "Remove pasted reference", exact: true}).click();
   assert.equal((await chat()).referenceClarification, null, "Removing an attachment also cancels its pending clarification");
