@@ -13,15 +13,9 @@ export function editReferenceNodeIds(snapshot) {
 }
 
 export function supportsEditReference(profile) {
-  // Legacy grounded Krea edits have one auxiliary image. Universal inputs do
-  // not acquire prompt semantics merely by existing in an editing workflow.
-  const ids = editReferenceNodeIds(profile?.snapshot);
-  const reference = profile?.snapshot?.output?.[ids[0]];
-  if (ids.length === 1 && reference?.inputs?.reference_mode === "grounded_edit") return profile?.kind === "edit";
-  if (reference?.inputs?.reference_mode === "workflow") return false;
-  return profile?.kind === "edit" && ids.length === 1
-    && Object.values(profile.snapshot?.output || {}).some(node => /^Krea2Edit/.test(node.class_type)
-      && ["source_image_b", "image_b"].some(key => Array.isArray(node.inputs?.[key]) && String(node.inputs[key][0]) === ids[0]));
+  if (profile?.kind !== "edit") return false;
+  const ids = editReferenceNodeIds(profile.snapshot);
+  return ids.length === 1 && profile.snapshot.output[ids[0]].inputs?.reference_mode === "grounded_edit";
 }
 
 export function applyEditReference(snapshot, reference) {

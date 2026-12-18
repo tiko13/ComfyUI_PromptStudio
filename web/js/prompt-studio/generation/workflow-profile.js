@@ -21,6 +21,12 @@ export function isPromptStudioWorkflowPath(path) {
     && filename.toLowerCase().endsWith(".json");
 }
 
+// The grounded encoder is also used by UltimateSD Upscale. Only the model
+// patch identifies retired Krea edits, including renamed and nested graphs.
+export function isRetiredKreaEdit(snapshot) {
+  return Object.values(snapshot?.output || {}).some(node => node?.class_type === "Krea2EditModelPatch");
+}
+
 export function normalizeWorkflowProfile(profile) {
   const snapshot = profile?.snapshot && typeof profile.snapshot === "object" ? structuredClone(profile.snapshot) : null;
   const path = String(profile?.path || profile?.id || "").replaceAll("\\", "/");

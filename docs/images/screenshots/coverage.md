@@ -1,15 +1,15 @@
 # Prompt Studio screenshot coverage
 
-Captured 2026-09-24. Open [the visual gallery](gallery.html). All 39 PNGs are native **1920 × 1080**, captured at device scale 1 without resizing. Opaque privacy redactions cover session history and local runtime identifiers; all pixels outside those rectangles are unchanged. Video was excluded. The older unredacted overview JPG is an ignored local draft and is not included in this gallery.
+Captured 2026-09-24. Open [the visual gallery](gallery.html). All 38 PNGs are native **1920 × 1080**, captured at device scale 1 without resizing. Opaque privacy redactions cover session history and local runtime identifiers; all pixels outside those rectangles are unchanged. Video was excluded. The older unredacted overview JPG is an ignored local draft and is not included in this gallery.
 
 ## Ready to review for the README
 
-39 candidates cover creation, conversational revision, Main/Final separation, style/framing, direct mode, image discussion, editing, single and multiple references, upscale controls/results, models/LoRAs/resolution, XY(Z) configuration/results, saved inputs/replay, explicit assistant context, setup, workflow selection, backend settings, profile editing, reusable configuration, system status, image preview, every Prompt Studio server-side node category, the client-side workflow input, and embedded canvas chat.
+38 candidates cover creation, conversational revision, Main/Final separation, style/framing, direct mode, image discussion, editing, multiple references, upscale controls/results, models/LoRAs/resolution, XY(Z) configuration/results, saved inputs/replay, explicit assistant context, setup, workflow selection, backend settings, profile editing, reusable configuration, system status, image preview, every Prompt Studio server-side node category, the client-side workflow input, and embedded canvas chat.
 
 Suggested first selection: 01 overview, 04 watercolor, 07 edit, 09 reference roles, 14 comparison grid, 19 setup, 40 node pipeline, and 41 embedded canvas chat.
 
 - Generated result examples are real ComfyUI outputs. The six-cell plot completed all six cells.
-- Single/multiple reference screenshots show staged inputs. The single Krea edit was not executed; the setup check reported an installed-node compatibility problem involving target_latent.
+- The multiple-reference screenshot shows staged inputs.
 - The five reusable configuration forms are unsaved examples and were canceled. The model/LoRA controls and profile editor are configuration demonstrations, not inference validation.
 - Canvas diagrams use real registered nodes in an unsaved scratch graph. They are focused wiring fragments, with some required ports intentionally outside the fragment. They are not complete runnable workflows or execution results.
 - The local backend screenshot demonstrates Llama.cpp with Keep models loaded enabled. No ComfyUI restart or model installation was performed.
@@ -32,7 +32,6 @@ Suggested first selection: 01 overview, 04 watercolor, 07 edit, 09 reference rol
 | [05-direct-generation](05-direct-generation.png) | README candidate | Direct prompt generation with LLM amplification disabled. |
 | [06-image-discussion](06-image-discussion.png) | README candidate | Image discussion and a proposed prompt change. |
 | [07-image-editing](07-image-editing.png) | README candidate | A real edit adds a copper watering can to the botanical scene. |
-| [08-single-edit-reference](08-single-edit-reference.png) | README candidate | Single Krea reference and workflow controls. Staged attachment; no Krea edit was run. |
 | [09-multiple-edit-references](09-multiple-edit-references.png) | README candidate | Two Qwen references with background and custom-instruction roles. Staged; not submitted. |
 | [11-upscale-dialog](11-upscale-dialog.png) | README candidate | Choose the upscale factor for an existing image. |
 | [11a-upscaled-result](11a-upscaled-result.png) | README candidate | Actual result from the 2x Krea UltimateSD upscale workflow. |

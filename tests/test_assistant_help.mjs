@@ -14,10 +14,10 @@ test("reference help follows executable capabilities, not workflow names", () =>
   assert.equal(workflowHelpFacts(profile).reference_mode,"none");
   profile.name="Qwen ten image workflow";
   assert.equal(workflowHelpFacts(profile).reference_mode,"none");
-  profile.snapshot.output.ref={class_type:"KCPP_ChatImageReference",inputs:{source_name:"Jacket guide"}};
-  profile.snapshot.output.edit={class_type:"Krea2Edit",inputs:{source_image_b:["ref",0]}};
+  profile.snapshot.output.ref={class_type:"KCPP_ChatImageReference",inputs:{reference_mode:"grounded_edit",source_name:"Jacket guide"}};
+  profile.snapshot.output.edit={class_type:"CustomInput",inputs:{image:["ref",0]}};
   assert.equal(workflowHelpFacts(profile).reference_mode,"single");
-  profile.snapshot.output.edit.class_type="CustomInput";
+  profile.snapshot.output.ref.inputs.reference_mode="workflow";
   assert.equal(workflowHelpFacts(profile).reference_mode,"inputs");
   assert.equal(workflowHelpFacts(profile).reference_inputs,"Jacket guide");
   assert.equal(workflowHelpFacts(null).reference_mode,"unknown");

@@ -1,6 +1,6 @@
 # Image Studio reference workflow nodes
 
-Image Studio can discover reference/edit capabilities from connected nodes without recognizing the image model. Video Studio keeps its MiniMax contract. Existing undeclared Qwen and Krea workflows retain their legacy adapters.
+Image Studio can discover reference/edit capabilities from connected nodes without recognizing the image model. Video Studio keeps its MiniMax contract. Existing undeclared Qwen workflows retain their legacy adapter.
 
 ## Small building blocks
 
@@ -50,9 +50,9 @@ The Flux2 VAE requirement also recognizes the official Diffusers serialization f
 
 ### Existing workflows
 
-The bundled Qwen workflows retain 10 Create entries and 9 Edit entries, their prompt conventions and model/sampler settings. Krea Edit explicitly declares its existing single donor behavior. RGBA output paths retain their previous mask availability.
+The bundled Qwen workflows retain 10 Create entries and 9 Edit entries, their prompt conventions and model/sampler settings. RGBA output paths retain their previous mask availability.
 
-Setup installs these explicit workflows. When an installed workflow is exactly equivalent to an older bundle after migration, Setup backs it up as `.json.pre-reference-nodes.bak` and upgrades it in place. Customized or ambiguous graphs are preserved; Setup installs a numbered copy instead. `reference_workflow_migration.upgrade_reference_workflow` is an idempotent, conservative migration helper for compatible serialized Qwen/Krea graphs.
+Setup installs these explicit workflows. When an installed workflow is exactly equivalent to an older bundle after migration, Setup backs it up as `.json.pre-reference-nodes.bak` and upgrades it in place. Customized or ambiguous graphs are preserved; Setup installs a numbered copy instead. `reference_workflow_migration.upgrade_reference_workflow` is an idempotent, conservative migration helper for compatible serialized Qwen graphs.
 
 Saved references and Main/Final prompts survive workflow switches. Unsupported controls hide without discarding stored values. Changing capacity/roles/prompt conventions invalidates prepared reference instructions; history retains the submitted graph for exact replay. Node declarations cannot make a model support more images than its encoder actually accepts.
 

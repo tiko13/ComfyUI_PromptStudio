@@ -131,6 +131,7 @@ import {
 } from "./prompt-studio/generation/model-name.js";
 import {
   isPromptStudioWorkflowPath,
+  isRetiredKreaEdit,
   normalizeWorkflowProfile,
   workflowNameFromPath,
 } from "./prompt-studio/generation/workflow-profile.js";
@@ -1923,6 +1924,10 @@ function scheduleWorkflowRefresh({ broadcast = false, paths = [] } = {}) {
   state.workflowRefreshTimer = setTimeout(refreshWhenReady, 50);
 }
 
+function supportedWorkflowProfiles(templates) {
+  return templates.filter(profile => !isRetiredKreaEdit(profile?.snapshot)).map(normalizeWorkflowProfile);
+}
+
 function setupWorkflowSync() {
   if (typeof BroadcastChannel !== "function" || state.workflowSyncChannel) return;
   const channel = new BroadcastChannel(WORKFLOW_SYNC_CHANNEL);
@@ -1934,7 +1939,7 @@ function setupWorkflowSync() {
       const response = await api.fetchApi("/promptstudio/prompt-studio/workflows");
       const stored = await response.json().catch(() => ({}));
       if (!response.ok || !Array.isArray(stored.templates)) return;
-      state.workflowProfiles = stored.templates.map(normalizeWorkflowProfile);
+      state.workflowProfiles = supportedWorkflowProfiles(stored.templates);
       state.workflowIssues = Array.isArray(data.issues) ? data.issues.map(String) : [];
       state.workflowRevision = Number(stored.revision || state.workflowRevision);
       state.workflowStoreLoaded = true;
@@ -1980,7 +1985,7 @@ async function loadWorkflowProfiles() {
   const response = await api.fetchApi("/promptstudio/prompt-studio/workflows");
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || `Workflow cache could not be loaded (${response.status}).`);
-  state.workflowProfiles = Array.isArray(data.templates) ? data.templates.map(normalizeWorkflowProfile) : [];
+  state.workflowProfiles = Array.isArray(data.templates) ? supportedWorkflowProfiles(data.templates) : [];
   state.workflowRevision = Number(data.revision || 0);
   state.workflowStoreLoaded = true;
   await refreshWorkflowTemplates({ announce: false });
@@ -2033,7 +2038,8 @@ try {
           : await api.fetchApi(`/userdata/${encodeURIComponent(userDataPath)}`);
         if (!workflowResponse.ok) throw new Error(`ComfyUI could not read the workflow (${workflowResponse.status}).`);
         const workflowData = await workflowResponse.json();
-        next.push(await buildWorkflowTemplate(file, workflowData, cached));
+        const profile = await buildWorkflowTemplate(file, workflowData, cached);
+        if (!isRetiredKreaEdit(profile.snapshot)) next.push(profile);
       } catch (error) {
         const message = error.message || String(error);
         issues.push(`${workflowNameFromPath(file.path)}: ${message}`);
@@ -8570,12 +8576,17 @@ function writeCanonicalPrompt(prompt, { sync = true } = {}) {
   if (sync) syncActiveChat();
 }
 
+function assertSupportedWorkflow(snapshot) {
+  if (isRetiredKreaEdit(snapshot)) throw new Error("Krea 2 Edit is no longer supported. Select another edit workflow.");
+}
+
 async function workflowQueueContext(action, profileId = null) {
   const requestedId = profileId == null ? selectedWorkflowProfileId(action) : String(profileId || "");
   const cached = workflowProfileById(requestedId);
   const sourceRevision = workflowSourceRevision;
   const selectedProfile = cached?.snapshot?.output && !changedWorkflowPaths.has(cached.path)
     ? cached : await refreshSelectedWorkflow(api, cached, buildWorkflowTemplate);
+  assertSupportedWorkflow(selectedProfile?.snapshot);
   if (sourceRevision === workflowSourceRevision && selectedProfile && !selectedProfile.stale) changedWorkflowPaths.delete(selectedProfile.path);
   if (selectedProfile && selectedProfile !== cached) {
     const index = state.workflowProfiles.indexOf(cached);
@@ -8686,6 +8697,7 @@ async function queueGeneration({
     operationMessage.promptId = "";
     operationMessage.operationPhase = "submitted";
   }
+  assertSupportedWorkflow(generationSnapshot);
   if (directMainInput && !generationSnapshot) {
     const response = await api.fetchApi("/promptstudio/prompt-studio/prepare-main-prompt", {
       method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({prompt: mainPrompt}),

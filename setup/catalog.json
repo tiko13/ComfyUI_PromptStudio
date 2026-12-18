@@ -15,22 +15,6 @@
       "family": "Krea2"
     },
     {
-      "id": "edit",
-      "name": "Edit",
-      "file": "[PS] - Krea2 Turbo_Edit.json",
-      "requirements": [
-        "krea2",
-        "encoder",
-        "vae",
-        "textfusion",
-        "identity_edit"
-      ],
-      "nodes": [
-        "krea2edit"
-      ],
-      "family": "Krea2"
-    },
-    {
       "id": "upscale",
       "name": "Upscale",
       "file": "[PS] - Krea2 Upscale UltimateSD.json",
@@ -478,19 +462,6 @@
       }
     },
     {
-      "id": "identity_edit",
-      "name": "Krea2 Identity Edit v1.2 LoRA",
-      "category": "loras",
-      "default_asset": "krea2_identity_edit_v1_2",
-      "description": "Provides instruction-based editing and reference identity preservation.",
-      "binding": {
-        "type": "LoraLoaderModelOnly",
-        "field": "lora_name",
-        "index": 0,
-        "asset": "identity_edit"
-      }
-    },
-    {
       "id": "upscaler",
       "name": "NMKD Superscale model",
       "category": "upscale_models",
@@ -681,17 +652,11 @@
   "node_packs": [
     {
       "id": "krea2edit",
-      "name": "Krea2 Edit nodes",
+      "name": "Krea2 grounded encoder for Upscale",
       "classes": [
-        "Krea2EditGroundedEncode",
-        "Krea2EditModelPatch"
+        "Krea2EditGroundedEncode"
       ],
-      "url": "https://github.com/lbouaraba/comfyui-krea2edit",
-      "required_inputs": {
-        "Krea2EditModelPatch": [
-          "target_latent"
-        ]
-      }
+      "url": "https://github.com/lbouaraba/comfyui-krea2edit"
     },
     {
       "id": "ultimate",
@@ -725,10 +690,6 @@
     {
       "name": "NMKD Superscale source",
       "url": "https://huggingface.co/Kalashnikov/NMKD-superscale"
-    },
-    {
-      "name": "Identity Edit model card",
-      "url": "https://huggingface.co/conradlocke/krea2-identity-edit"
     },
     {
       "name": "Qwen Research License",

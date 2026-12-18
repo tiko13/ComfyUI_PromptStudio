@@ -21,7 +21,7 @@ const resumableStates = new Set(["paused", "interrupted", "failed", "needs_resta
 export function createSetupWizard({ panel, api, buildWorkflow, refreshWorkflows, applyDefaults, restart, providerStatus }) {
   let dialog, plan, state, checkBusy = false, actionBusy = false, pollTimer, validating = false;
   let checkedFirstOpen = false, lastValidated = "", scanSequence = 0;
-  let selections = {packs: ["create", "edit", "upscale"], choices: {}, license_acceptances: {}};
+  let selections = {packs: ["create", "upscale"], choices: {}, license_acceptances: {}};
   let licenseDialog;
   const doc = () => panel.ownerDocument;
   const el = (tag, className = "", text = "") => {
@@ -192,7 +192,7 @@ export function createSetupWizard({ panel, api, buildWorkflow, refreshWorkflows,
     dialog.querySelector("[data-setup-footer]").dataset.signature = "";
     const content = dialog.querySelector("[data-setup-content]");
     content.replaceChildren();
-    const packs = plan.available_packs || [{id: "create", name: "Create", family: "Krea2"}, {id: "edit", name: "Edit", family: "Krea2"}, {id: "upscale", name: "Upscale", family: "Krea2"}];
+    const packs = plan.available_packs || [{id: "create", name: "Create", family: "Krea2"}, {id: "upscale", name: "Upscale", family: "Krea2"}];
     const choices = el("div", "promptstudio-setup-packs");
     for (const family of new Set(packs.map(pack => pack.family || "Workflows"))) {
       const group = el("fieldset", "promptstudio-setup-family");

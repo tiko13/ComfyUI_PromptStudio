@@ -6,7 +6,7 @@ const fixture=await startFixture();
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64');
 const reference={filename:'reference.png',subfolder:'imports',type:'promptstudio',width:64,height:64};
 try {
- await fixture.context.route('**/js/prompt_studio.js',async route=>{const response=await route.fetch();await route.fulfill({response,body:await response.text()+'\nexport {updateComposeMode,refreshWorkflowControls,captureGenerationQueueSettings,queueGeneration,restoreChatState};'});});
+ await fixture.context.route('**/js/prompt_studio.js',async route=>{const response=await route.fetch();await route.fulfill({response,body:await response.text()+'\nexport {supportedWorkflowProfiles,updateComposeMode,refreshWorkflowControls,captureGenerationQueueSettings,queueGeneration,restoreChatState};'});});
  await fixture.context.route('**/scripts/api.js',async route=>{const response=await route.fetch();await route.fulfill({response,body:await response.text()+'\napi.queuePrompt=async(_,snapshot)=>{window.queuedSnapshots||=[];window.queuedSnapshots.push(structuredClone(snapshot));return {prompt_id:"ref-test-"+window.queuedSnapshots.length};};'});});
  await fixture.context.route('**/promptstudio/prompt-studio/import-image',route=>route.fulfill({json:{image:reference}}));
  await fixture.context.route('**/promptstudio/prompt-studio/image?*',route=>route.fulfill({contentType:'image/png',body:png}));
@@ -17,9 +17,9 @@ try {
   window.refTest={m,state};
   const chat=state.chats.find(c=>c.id===state.activeChatId);
   chat.initialized=true;chat.selectedSource={filename:'base.png',subfolder:'',type:'output',width:64,height:64};
-  const snapshot={workflow:{nodes:[],links:[]},output:{'1':{class_type:'KCPP_PromptSlot',inputs:{prompt:'Edit'}},'2':{class_type:'KCPP_ChatImageInput',inputs:{image_ref:''}},'3':{class_type:'KCPP_ChatImageReference',inputs:{image_ref:''}},'4':{class_type:'Krea2EditModelPatch',inputs:{source_image:['2',0],source_image_b:['3',0]}},'5':{class_type:'SaveImage',inputs:{images:['4',0]}}}};
+  const snapshot={workflow:{nodes:[],links:[]},output:{'1':{class_type:'KCPP_PromptSlot',inputs:{prompt:'Edit'}},'2':{class_type:'KCPP_ChatImageInput',inputs:{image_ref:''}},'3':{class_type:'KCPP_ChatImageReference',inputs:{image_ref:'',reference_mode:'grounded_edit'}},'4':{class_type:'ReferenceComposite',inputs:{source_image:['2',0],reference:['3',0]}},'5':{class_type:'SaveImage',inputs:{images:['4',0]}}}};
   const profile={id:'ref',path:'ref',name:'[PS] Reference Edit',kind:'edit',promptNodeId:'1',imageNodeId:'2',resultNodeIds:['5'],snapshot,loraNodes:[],modelNodes:[]};
-  const plain=structuredClone(profile);plain.id='plain';plain.path='plain';plain.name='[PS] Plain Edit';delete plain.snapshot.output['3'];delete plain.snapshot.output['4'].inputs.source_image_b;
+  const plain=structuredClone(profile);plain.id='plain';plain.path='plain';plain.name='[PS] Plain Edit';delete plain.snapshot.output['3'];delete plain.snapshot.output['4'].inputs.reference;
   state.workflowProfiles=[profile,plain,{...plain,id:'create',path:'create',name:'[PS] Create',kind:'create'}];
   state.workflowBusy=true; // Host workflow listing is outside this composer test.
   chat.editWorkflowId='ref';state.apiConnected=true;
@@ -69,6 +69,21 @@ try {
  await page.evaluate(()=>window.referenceReplay);
  assert.deepEqual(await page.evaluate(()=>JSON.parse(window.queuedSnapshots[2].output['3'].inputs.image_ref)),reference);
  assert.equal(await tile.getAttribute('data-filled'),'false','Replay does not replace the current reference');
+ // A renamed edit in an older cache or saved generation cannot restore the retired workflow.
+ const retired = await page.evaluate(async () => {
+  const {m}=window.refTest;
+  const snapshot=structuredClone(window.queuedSnapshots[0]);
+  snapshot.output['4'].class_type='Krea2EditModelPatch';
+  const profiles=m.supportedWorkflowProfiles([{id:'renamed',kind:'edit',snapshot},{id:'valid',kind:'edit',snapshot:window.queuedSnapshots[0]}]);
+  try {
+   await m.queueGeneration({action:'edit',generationSnapshot:snapshot,independent:true});
+  } catch (error) {
+   return {ids:profiles.map(p=>p.id),error:error.message,count:window.queuedSnapshots.length};
+  }
+ });
+ assert.deepEqual(retired?.ids,['valid']);
+ assert.match(retired.error,/Krea 2 Edit is no longer supported/);
+ assert.equal(retired.count,3);
  // Drop is confined to the reference tile, without invoking the chat drop path.
  await page.locator('.promptstudio-compose').evaluate(el=>{el.dataset.dragActive='reference';});
  await tile.evaluate((el,b64)=>{const bytes=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));const data=new DataTransfer();data.items.add(new File([bytes],'dropped.png',{type:'image/png'}));el.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:data}));},png.toString('base64'));

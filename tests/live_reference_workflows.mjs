@@ -14,12 +14,13 @@ try {
   const flows = [];
   for (const name of await readdir(resolve(root, 'setup/workflows'))) {
     const flow = JSON.parse(await readFile(resolve(root, 'setup/workflows', name), 'utf8'));
-    if (flow.nodes.some(n => n.type.startsWith('PS_')) || name.includes('Krea2 Turbo_Edit')) flows.push({name, flow});
+    if (flow.nodes.some(n => n.type.startsWith('PS_') || n.widgets_values_named?.reference_mode==='grounded_edit')) flows.push({name, flow});
   }
   if (process.env.INCLUDE_INSTALLED) {
     const files = await (await fetch(origin+'/userdata?dir=workflows&recurse=true&full_info=true')).json();
     for (const file of files.filter(f=>f.path.split('/').at(-1).startsWith('[PS]'))) {
       const flow = await (await fetch(origin+'/userdata/'+encodeURIComponent('workflows/'+file.path))).json();
+      if (flow.nodes.some(n=>n.type==='Krea2EditModelPatch')) continue;
       if (flow.nodes.some(n=>n.type.startsWith('PS_') || n.widgets_values_named?.reference_mode==='grounded_edit')) flows.push({name:'installed/'+file.path, flow});
     }
   }

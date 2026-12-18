@@ -110,21 +110,6 @@
       ]
     },
     {
-      "name": "08-single-edit-reference",
-      "file": "08-single-edit-reference.png",
-      "caption": "Single Krea reference and workflow controls. Staged attachment; no Krea edit was run.",
-      "width": 1920,
-      "height": 1080,
-      "bytes": 466701,
-      "group": "studio",
-      "status": "README candidate",
-      "sha256": "22f38b4fd8ff3da6f2e87ab2b1f10d7cd4cede3074d7d7dd349ed87ecf96b16a",
-      "privacy_redacted": true,
-      "redactions": [
-        "Session history redacted"
-      ]
-    },
-    {
       "name": "09-multiple-edit-references",
       "file": "09-multiple-edit-references.png",
       "caption": "Two Qwen references with background and custom-instruction roles. Staged; not submitted.",

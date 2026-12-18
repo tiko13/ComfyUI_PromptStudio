@@ -32,10 +32,10 @@ try {
       base:{class_type:"KCPP_ChatImageInput",inputs:{}},p:{class_type:"KCPP_PromptSlot",inputs:{}},
       enc:{class_type:"TextEncodeQwenImage21",inputs:{"images.image_1":["base",0],prompt:["p",0]}}
     }}};
-    const single = structuredClone(base); single.id=single.path="single"; single.name="Renamed Krea edit";
+    const single = structuredClone(base); single.id=single.path="single"; single.name="Renamed assisted edit";
     delete single.snapshot.output.enc;
-    single.snapshot.output.ref={class_type:"KCPP_ChatImageReference",inputs:{source_name:"Jacket"}};
-    single.snapshot.output.edit={class_type:"Krea2Edit",inputs:{source_image_b:["ref",0]}};
+    single.snapshot.output.ref={class_type:"KCPP_ChatImageReference",inputs:{reference_mode:"grounded_edit",source_name:"Jacket"}};
+    single.snapshot.output.edit={class_type:"CustomInput",inputs:{image:["ref",0]}};
     state.workflowProfiles=[base,single];state.workflowBusy=true;state.apiConnected=true;
     m.refreshWorkflowControls();m.restoreChatState(chat);
     document.querySelector("#promptstudio-use-llm-amplification").checked=true;

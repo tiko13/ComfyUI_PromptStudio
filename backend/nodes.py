@@ -4207,7 +4207,7 @@ class KCPP_ChatImageReference(KCPP_ChatImageInput):
         schema["required"]["source_name"][1]["tooltip"] = "Label for this workflow image input when the node has no custom title."
         schema["required"]["image_ref"][1]["tooltip"] = "Image supplied independently by Prompt Studio in any workflow mode. Name this node to label its input. Empty returns no image; downstream nodes must accept an absent image."
         schema["optional"] = {"required": ("BOOLEAN", {"default": False, "tooltip": "When enabled, generation fails if this image is missing. When disabled, an empty input returns None for image and mask; the receiving model node must accept an absent input."}),
-                              "reference_mode": (["auto", "workflow", "grounded_edit"], {"tooltip": "auto: retain legacy detection, including Krea's single-reference assisted edit. workflow: load this image while using the workflow's normal prompt path. grounded_edit: explicitly enable source-and-reference assisted editing when this is the only named reference in an Edit workflow. This setting affects Studio prompt preparation, not image loading on the canvas."})}
+                              "reference_mode": (["auto", "workflow", "grounded_edit"], {"tooltip": "auto and workflow use this image with the workflow's normal prompt path. grounded_edit: explicitly enable source-and-reference assisted editing when this is the only named reference in an Edit workflow. This setting affects Studio prompt preparation, not image loading on the canvas."})}
         return schema
 
     def load_image(self, image_ref="", source_name="Reference image", required=False, reference_mode="auto"):

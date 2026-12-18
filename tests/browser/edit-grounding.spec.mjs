@@ -17,9 +17,9 @@ try {
   window.refTest={m,state};
   const chat=state.chats.find(c=>c.id===state.activeChatId);
   chat.initialized=true;chat.selectedSource={filename:'base.png',subfolder:'',type:'output',width:64,height:64};
-  const snapshot={workflow:{nodes:[],links:[]},output:{'1':{class_type:'KCPP_PromptSlot',inputs:{prompt:'Edit'}},'2':{class_type:'KCPP_ChatImageInput',inputs:{image_ref:''}},'3':{class_type:'KCPP_ChatImageReference',inputs:{image_ref:''}},'4':{class_type:'Krea2EditModelPatch',inputs:{source_image:['2',0],source_image_b:['3',0]}},'5':{class_type:'SaveImage',inputs:{images:['4',0]}}}};
+  const snapshot={workflow:{nodes:[],links:[]},output:{'1':{class_type:'KCPP_PromptSlot',inputs:{prompt:'Edit'}},'2':{class_type:'KCPP_ChatImageInput',inputs:{image_ref:''}},'3':{class_type:'KCPP_ChatImageReference',inputs:{image_ref:'',reference_mode:'grounded_edit'}},'4':{class_type:'ReferenceComposite',inputs:{source_image:['2',0],reference:['3',0]}},'5':{class_type:'SaveImage',inputs:{images:['4',0]}}}};
   const profile={id:'ref',path:'ref',name:'[PS] Reference Edit',kind:'edit',promptNodeId:'1',imageNodeId:'2',resultNodeIds:['5'],snapshot,loraNodes:[],modelNodes:[]};
-  const plain=structuredClone(profile);plain.id='plain';plain.path='plain';plain.name='[PS] Plain Edit';delete plain.snapshot.output['3'];delete plain.snapshot.output['4'].inputs.source_image_b;
+  const plain=structuredClone(profile);plain.id='plain';plain.path='plain';plain.name='[PS] Plain Edit';delete plain.snapshot.output['3'];delete plain.snapshot.output['4'].inputs.reference;
   state.workflowProfiles=[profile,plain,{...plain,id:'create',path:'create',name:'[PS] Create',kind:'create'}];
   state.workflowBusy=true; // Host workflow listing is outside this composer test.
   chat.editWorkflowId='ref';state.apiConnected=true;

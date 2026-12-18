@@ -20,14 +20,6 @@ def upgrade_reference_workflow(value):
     prompts = [n for n in nodes if n.get("type") in ("KCPP_PromptSlot", "KCPP_PromptAmplify")]
     decoders = [n for n in nodes if n.get("type") == "VAEDecode"]
     samplers = [n for n in nodes if n.get("type") in ("KCPP_PromptStudioSampler", "KCPP_QwenImage21TurboSampler", "KCPP_QwenImage21OfficialTurboSampler")]
-    if not encoders:
-        # Preserve the existing single-reference Krea edit path explicitly.
-        refs = [n for n in nodes if n.get("type") == "KCPP_ChatImageReference"]
-        if len(refs) == 1 and len(sources) == 1 and any(n.get("type", "").startswith("Krea2Edit") for n in nodes):
-            ref = refs[0]
-            ref["widgets_values"] = list(ref.get("widgets_values", ["", "Reference image"]))[:2] + [False, "grounded_edit"]
-            ref.setdefault("widgets_values_named", {}).update(required=False, reference_mode="grounded_edit")
-        return flow
     if len(encoders) != 1 or len(prompts) != 1 or len(decoders) != 1 or len(samplers) != 1 or len(sources) > 1:
         return flow
     encoder, prompt, decoder, sampler = encoders[0], prompts[0], decoders[0], samplers[0]

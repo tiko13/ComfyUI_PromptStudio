@@ -147,15 +147,6 @@ exact replay. It goes directly to the edit model and works without LLM
 amplification. The selected editing source remains the base image.
 
 <details>
-<summary>See a single edit reference and workflow controls</summary>
-
-![A watering-can source image with an optional botanical reference and Krea edit controls](docs/images/screenshots/08-single-edit-reference.png)
-
-*Reference attachment and controls shown before generation.*
-
-</details>
-
-<details>
 <summary>How reference edits preserve the requested change</summary>
 
 With LLM amplification enabled, a vision-capable LLM reads the base (image 1)
@@ -391,11 +382,11 @@ usage, sources and compatibility. Setup lists which workflows need each model
 and node pack, checks ComfyUI's registered model folders (including extra paths),
 and reuses compatible installed files. A compatible Krea2 variant satisfies the
 diffusion-model requirement without downloading Turbo. Either the BF16 or FP8
-Qwen3-VL 4B encoder works across all three workflows: reuse an installed encoder,
+Qwen3-VL 4B encoder works with both Krea2 workflows. Reuse an installed encoder
 or choose which format to download. Alternate diffusion models keep the supplied
 sampler settings and may need different steps or CFG for best results.
 
-The bundled Krea2 workflows are `[PS] - Krea2 Turbo`, `[PS] - Krea2 Turbo_Edit`, and
+The bundled Krea2 workflows are `[PS] - Krea2 Turbo` and
 `[PS] - Krea2 Upscale UltimateSD`. All bundled workflows start with empty prompt
 and image-reference fields. Existing workflows are preserved; when content
 differs, setup installs a separate numbered Setup copy and reuses that copy on
@@ -404,7 +395,10 @@ its existing security policy; these installs require a ComfyUI restart.
 
 **Krea2** uses Turbo FP8, Qwen3-VL 4B (BF16 by default), Qwen Image VAE and
 the TextFusion LoRA. Setup recognizes renamed TextFusion files by SHA-256
-and keeps the registered filename in the installed graph.
+and keeps the registered filename in the installed graph. Upscale also uses
+4x NMKD Superscale and the grounded encoder from the `comfyui-krea2edit`
+node pack. Keep this pack installed for Upscale. For image editing, choose an
+Edit template such as Qwen Image 2.1 or FIBO 2.
 
 **[MOSS Two Stage](docs/moss-workflows.md)** uses MOSS SFT BF16, Qwen3.5 9B BF16
 and the Flux2 VAE. Adjust both step counts in Additional Inputs. The passes
@@ -438,14 +432,6 @@ non-commercial warning linked to the [Qwen Research License](https://huggingface
 Only **Accept** selects it; Cancel, Escape or dismissal leaves it unchecked.
 The setup service also requires acceptance for each selected Qwen workflow and
 preserves that acceptance when a setup job is paused or resumed after restart.
-
-Edit includes Identity Edit v1.2 at strength 1 alongside TextFusion. Its defaults
-are 10 steps, CFG 1, Euler/simple, reference fidelity 4 and grounding 768 for both
-encoders. The original reference image is fitted without a preliminary crop.
-Fidelity, grounding, steps, sampler and scheduler are exposed in Studio. Setup
-verifies the Identity Edit download and checks that the Krea2 Edit nodes support
-`target_latent` (node pack v1.2.5 or newer); older nodes must be updated and
-ComfyUI restarted before setup can complete.
 
 Downloads show byte progress, transfer speed and remaining time, followed by
 separate checksum verification. Pause/resume retains partial downloads. Closing
@@ -602,10 +588,10 @@ One connected node shows a compact image input; several open a named input list.
 Each node receives its own image. Custom node titles label the inputs, with
 `source_name` as the fallback. Assignments are saved per session, workflow, and
 node ID, and queued generations retain their exact inputs. These universal inputs
-do not imply model-specific prompting support. The Krea2 Edit recipe connects it
-to `source_image_b` on the model patch and `image_b` on both grounded encoders.
-An empty reference returns no image, so those nodes keep their single-image
-behavior. Connect this node only where an absent image is supported.
+use the workflow's normal prompt path by default. To enable assisted editing,
+set `reference_mode` to `grounded_edit` on the only connected Reference Image
+node in an Edit workflow. An empty optional reference returns no image.
+Connect this node only where an absent image is supported.
 
 ![Prompt Studio Image Source and a named Reference Image node](docs/images/screenshots/35-source-and-reference-canvas.png)
 
