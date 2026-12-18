@@ -4,6 +4,7 @@ Installed as backend/lora_studio_bridge.py in Prompt Studio. Registration accept
 a short-lived capability issued by LoRA Studio, never a caller-supplied file path.
 """
 import asyncio
+from collections import OrderedDict
 import errno
 import hashlib
 import ipaddress
@@ -21,7 +22,10 @@ import urllib.request
 import uuid
 
 VERSION = 1
-REGISTRY = {}
+# Entries contain identity metadata only. A comparison can have up to 128
+# columns. Keep one previous grid for quick retries without growing forever.
+REGISTRY_LIMIT = 256
+REGISTRY = OrderedDict()
 LOCK = threading.RLock()
 
 
@@ -73,6 +77,11 @@ def local_origin(origin):
     return origin.rstrip('/')
 
 
+def checkpoint_state(path):
+    stat = path.stat()
+    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns
+
+
 def register_checkpoint(origin, token):
     origin = local_origin(origin)
     if not isinstance(token, str) or not re.fullmatch(r'[a-f0-9]{64}', token):
@@ -89,20 +98,28 @@ def register_checkpoint(origin, token):
     original = Path(data['path'])
     path = original.resolve(strict=True)
     root = Path(data['root']).resolve(strict=True)
-    if (not original.is_absolute() or path != root / 'weights' / (digest + '.safetensors')
-            or root.parent.name != 'comparisons' or not re.fullmatch(r'[a-f0-9]{32}', root.name)):
-        raise ValueError('Checkpoint must be a managed comparison snapshot')
+    if (not original.is_absolute() or original != path or root != Path(data['root'])
+            or root.parent.name != 'runs' or not re.fullmatch(r'[A-Za-z0-9_-]+', root.name)
+            or path.suffix.lower() != '.safetensors'
+            or not (path.is_relative_to(root / 'output') or path == root / 'workflow-preview.safetensors')):
+        raise ValueError('Checkpoint must belong to a managed training run')
+    stat = checkpoint_state(path)
     with path.open('rb') as stream:
-        if hashlib.file_digest(stream, 'sha256').hexdigest() != digest:
-            raise ValueError('Checkpoint snapshot changed')
+        if hashlib.file_digest(stream, 'sha256').hexdigest() != digest or stat != checkpoint_state(path):
+            raise ValueError('Run checkpoint changed')
     identity = uuid.uuid4().hex
-    stat = path.stat()
     with LOCK:
         # Reuse the immutable identity so ComfyUI can cache weights between seeds.
-        for key, item in REGISTRY.items():
-            if item['path'] == path and item['stat'] == (stat.st_size, stat.st_mtime_ns):
+        for key, item in list(REGISTRY.items()):
+            if item['path'] != path:
+                continue
+            if item['stat'] == stat and item['digest'] == digest:
+                REGISTRY.move_to_end(key)
                 return key
-        REGISTRY[identity] = {'path': path, 'stat': (stat.st_size, stat.st_mtime_ns)}
+            del REGISTRY[key]
+        REGISTRY[identity] = {'path': path, 'stat': stat, 'digest': digest}
+        while len(REGISTRY) > REGISTRY_LIMIT:
+            REGISTRY.popitem(last=False)
     return identity
 
 
@@ -121,17 +138,22 @@ class LoraStudioCheckpoint:
             raise ValueError('Invalid checkpoint strength')
         with LOCK:
             item = REGISTRY.get(checkpoint_id)
+            if item:
+                REGISTRY.move_to_end(checkpoint_id)
         if not item:
             raise ValueError('Checkpoint registration expired. Retry the comparison in LoRA Studio.')
-        stat = item['path'].stat()
-        if item['stat'] != (stat.st_size, stat.st_mtime_ns):
-            raise ValueError('Checkpoint snapshot changed. Create a new comparison.')
+        stat = checkpoint_state(item['path'])
+        if item['stat'] != stat:
+            raise ValueError('Run checkpoint changed. Create a new comparison.')
         if strength == 0:
             return (model,)
         import comfy.utils
         import comfy.sd
         if getattr(self, '_identity', None) != checkpoint_id:
-            self._weights = comfy.utils.load_torch_file(str(item['path']), safe_load=True)
+            weights = comfy.utils.load_torch_file(str(item['path']), safe_load=True)
+            if checkpoint_state(item['path']) != stat:
+                raise ValueError('Run checkpoint changed during loading')
+            self._weights = weights
             self._identity = checkpoint_id
         patched, _ = comfy.sd.load_lora_for_models(model, None, self._weights, strength, 0)
         return (patched,)
@@ -178,7 +200,7 @@ def register(server, classes, names):
     async def capabilities(request):
         guard(request)
         return web.json_response({'version': VERSION, 'node': 'PS_LoraStudioCheckpoint', 'generation_reservation': 1,
-                                  'training_previews': 1, 'training_handoff': 1})
+                                  'run_checkpoints': 1, 'training_previews': 1, 'training_handoff': 1})
 
     training_origin = 'http://127.0.0.1:8787'
     last_active_origin = None
