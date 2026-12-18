@@ -193,8 +193,8 @@ Assign a role to each reference so Qwen 2.1 Create or Edit can borrow the subjec
 <summary>Qwen reference roles and workflow requirements</summary>
 
 **Qwen Image 2.1 Create** supports up to **ten** reference images, including with
-Turbo v0.3. Reference roles and instructions are appended to the execution prompt;
-the normal Main/Final prompt flow and requested output size are preserved. Custom
+Official Turbo. Studio appends reference roles and instructions to the execution
+prompt and preserves the Main/Final prompt flow and requested output size. Custom
 Create graphs need one native **Text Encode Qwen Image 2.1** node connected to the
 Prompt Slot/Amplify, unassigned image inputs, an independent canvas latent, and
 one downstream VAE decoder. The decoder's VAE also encodes the references.
@@ -378,7 +378,8 @@ You can also open **Settings → Setup wizard → Run setup** at any time.
 <details>
 <summary>Workflow packages, model choices and installation details</summary>
 
-Select individual Krea2 or Qwen Image 2.1 workflows in the compact workflow grid.
+Select individual Krea2, Qwen Image 2.1, FIBO 2 or MOSS Image workflows.
+Review the shared files and remaining download size before choosing **Set up selections**.
 Model selectors show installed files and download choices; expand **Details** for
 usage, sources and compatibility. Setup lists which workflows need each model
 and node pack, checks ComfyUI's registered model folders (including extra paths),
@@ -402,32 +403,37 @@ and keeps the registered filename in the installed graph. Upscale also uses
 node pack. Keep this pack installed for Upscale. For image editing, choose an
 Edit template such as Qwen Image 2.1 or FIBO 2.
 
+**FIBO 2** Dev Create and Dev Edit share the Dev BF16 checkpoint. Turbo Edit
+uses the separate Edit Turbo BF16 checkpoint. All three use the same encoder
+options as Krea2 and share the Flux2 VAE with MOSS. Review and accept the
+model terms for each selected FIBO workflow.
+
 **[MOSS Two Stage](docs/moss-workflows.md)** uses MOSS SFT BF16, Qwen3.5 9B BF16
 and the Flux2 VAE. Adjust both step counts in Additional Inputs. The passes
 share a seed and content LoRAs. The second pass uses the four-step LoRA at
 0.5. Adding a color or depth map activates control for both passes. Studio
 saves one image at the selected resolution.
 
-Qwen Image 2.1 includes Create, Edit, RGBA, RGBA Edit and Background Removal,
-each in 25-step, 40-step and Turbo v0.3 six-step variants. They share the diffusion
-model, Qwen3-VL 8B encoder and native Qwen 2.1 VAE; only Turbo variants need
-the Viggle v0.3 rank-128 LoRA. Setup offers INT8 and BF16 diffusion/encoder choices,
-reuses registered files, and verifies downloads against pinned checksums.
-Bundled examples contain no local reference-image paths. Edit workflows retain
-the saved 1056 encoder resolution and matching Turbo shift settings.
-
-Turbo uses the bundled unmerged LoRA loader and a dedicated six-step Euler sampler with CFG 1 and a resolution-aware schedule. Seed and user LoRAs remain adjustable; sampling overrides are fixed to the trained recipe. The 25-step and 40-step base variants retain normal sampler controls.
+**Qwen Image 2.1** includes Create, Edit, RGBA, RGBA Edit and Background Removal.
+The 25-step and 40-step variants share a base checkpoint and allow sampling
+adjustments. Official Turbo uses a separate INT8 checkpoint with eight fixed
+Euler steps and CFG 1. It needs no acceleration LoRA. Seed and user LoRAs
+remain adjustable. Setup offers INT8 or BF16 for the base model and shared
+Qwen3-VL 8B encoder. All variants use the Qwen 2.1 BF16 VAE.
 
 **Structure guide (ControlNet)** is an optional Qwen 2.1 feature in References.
 Expand a reference card to select pose, depth, edges or sketch, adjust strength,
 and preview its guide. More options accepts prepared maps and controls fit/crop.
 One structural guide works in compatible Create and Edit workflows, including
-Turbo v0.3. Both modes can combine it with ordinary references; Edit can reuse its source.
+Official Turbo. Both modes can combine it with ordinary references. Edit can reuse its source.
 Other workflows keep the saved guide inactive. Setup offers the Qwen union
 weights and separate optional pose, depth and sketch extractors; native edges
 need no extra extractor. Extractors use the optional ControlNet Auxiliary
 Preprocessors pack installed through Manager. Qwen ControlNet follows the
 same research-license acceptance flow as Qwen workflows.
+
+The separate **Object detection** option installs Grounding DINO Tiny for
+finding objects in reference images on the CPU.
 
 Qwen workflows start unchecked. Selecting each one opens a strict
 non-commercial warning linked to the [Qwen Research License](https://huggingface.co/Qwen/Qwen-Image-2.1/blob/main/LICENSE).
