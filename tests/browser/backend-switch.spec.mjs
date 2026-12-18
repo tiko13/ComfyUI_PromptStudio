@@ -44,14 +44,21 @@ try {
     for (let attempt = 0; !pending && attempt < 100; attempt++) await new Promise(resolve => setTimeout(resolve, 10));
     assert.ok(pending);
   }
+  async function saveProvider(provider) {
+    // The local setting changes before the chat save finishes. Its later
+    // confirmation shares the status field with the next switch error.
+    await page.locator("#promptstudio-save-changes").click();
+    await page.waitForFunction(expected =>
+      JSON.parse(localStorage.getItem("promptstudio.promptStudio.settings.v1")).llm_provider === expected
+      && document.querySelector("#promptstudio-status").textContent === "Changes saved.", provider);
+  }
   await choose("ollama");
   assert.deepEqual(await snapshot(), {selected: "llamacpp", disabled: true, saved: "llamacpp", video: videoEnabled ? "llamacpp" : null});
   assert.equal(requests[0].previous.llm_provider, "llamacpp");
   assert.equal(requests[0].previous.keep_models_loaded, true);
   pending();
   await page.waitForFunction(() => document.querySelector("#promptstudio-llm-provider").value === "ollama");
-  await page.locator("#promptstudio-save-changes").click();
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem("promptstudio.promptStudio.settings.v1")).llm_provider === "ollama");
+  await saveProvider("ollama");
   assert.deepEqual(await snapshot(), {selected: "ollama", disabled: false, saved: "ollama", video: videoEnabled ? "ollama" : null});
   fail = true;
   await choose("koboldcpp");
@@ -64,8 +71,7 @@ try {
   assert.equal(requests.at(-1).previous.llm_provider, "ollama");
   pending();
   await page.waitForFunction(() => document.querySelector("#promptstudio-llm-provider").value === "llamacpp");
-  await page.locator("#promptstudio-save-changes").click();
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem("promptstudio.promptStudio.settings.v1")).llm_provider === "llamacpp");
+  await saveProvider("llamacpp");
   assert.equal((await snapshot()).saved, "llamacpp");
   for (const status of [404, 405]) {
     missingRouteStatus = status;
