@@ -2,7 +2,6 @@ import { coordinateGeneration, verifyTrainingAdmission } from "./prompt-studio/u
 import { syncLanReconnect } from "./prompt-studio/ui/lan-reconnect.js";
 import { renderTextHighlights } from "./prompt-studio/ui/text-highlights.js";
 import { prepareSpatialInputs, normalizeSpatialSnapshot, layoutBinding, spatialDefaults, spatialValue, spatialDimensions, spatialInputsFromSnapshot } from "./prompt-studio/generation/spatial-inputs.js";
-import { validateMossRecipe } from "./prompt-studio/generation/moss-recipe.js";
 import { createChoiceController, hasChoices, recordChoiceStage, choiceStageOutputs, choiceMediaKey } from "./prompt-studio/generation/intermediate-choice.js";
 import { watchIntermediatePreview } from "./prompt-studio/ui/intermediate-preview.js";
 import { namedStructureInputs } from "./prompt-studio/generation/workflow-capabilities.js";
@@ -3534,7 +3533,6 @@ async function preparePlotBase(draft, mainPrompt, finalPrompt, controlSettings =
   );
   applyImageOutputSettings(context.snapshot);
   if (!draft.sourceSnapshot?.output) await prepareSpatialInputs(context.snapshot, context.profile, spatialInputs || spatialDefaults(context.profile), api);
-  validateMossRecipe(context.snapshot, context.profile);
   return {
     // ComfyUI's queue client needs both the executable output and the serialized
     // workflow. The latter carries widget metadata used while queueing subgraphs.
@@ -8902,7 +8900,6 @@ async function queueGeneration({
       submittedAdditionalInputs,
     );
     await prepareSpatialInputs(context.snapshot, context.profile, submittedSpatialInputs, api);
-    validateMossRecipe(context.snapshot, context.profile);
     syncImageOutputWorkflow(context.snapshot);
   }
 

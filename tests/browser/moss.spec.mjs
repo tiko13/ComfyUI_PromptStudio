@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import AxeBuilder from '@axe-core/playwright';
 import {startFixture} from './fixture.mjs';
-import {mossCatalog,mossProfile} from '../moss-fixture.mjs';
+import {mossProfile} from '../moss-fixture.mjs';
 
-const profile=await mossProfile(mossCatalog.find(p=>p.id==='moss_sft_controlled'));
+const profile=await mossProfile();
 const fixture=await startFixture();
 try {
  await fixture.context.route('**/extensions/ComfyUI_PromptStudio/js/prompt_studio.js',async route=>{

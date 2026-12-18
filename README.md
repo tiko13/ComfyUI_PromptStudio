@@ -406,6 +406,12 @@ its existing security policy; these installs require a ComfyUI restart.
 the TextFusion LoRA. Setup recognizes renamed TextFusion files by SHA-256
 and keeps the registered filename in the installed graph.
 
+**[MOSS Two Stage](docs/moss-workflows.md)** uses MOSS SFT BF16, Qwen3.5 9B BF16
+and the Flux2 VAE. Adjust both step counts in Additional Inputs. The passes
+share a seed and content LoRAs. The second pass uses the four-step LoRA at
+0.5. Adding a color or depth map activates control for both passes. Studio
+saves one image at the selected resolution.
+
 Qwen Image 2.1 includes Create, Edit, RGBA, RGBA Edit and Background Removal,
 each in 25-step, 40-step and Turbo v0.3 six-step variants. They share the diffusion
 model, Qwen3-VL 8B encoder and native Qwen 2.1 VAE; only Turbo variants need

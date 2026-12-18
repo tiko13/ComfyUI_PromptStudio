@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {normalizeSpatialInput, normalizeSpatialStore, applySpatialInputs, prepareSpatialInputs, layoutBinding, spatialInputsFromSnapshot, spatialContractKey} from '../web/js/prompt-studio/generation/spatial-inputs.js';
-import {mossCatalog, mossProfile} from './moss-fixture.mjs';
+import {mossProfile} from './moss-fixture.mjs';
 
 test('submission prepares layout prose in one batch and preserves the authored layout and guide', async () => {
-  const profile = await mossProfile(mossCatalog.find(p => p.id === 'moss_sft_controlled'));
+  const profile = await mossProfile();
   const value = normalizeSpatialInput({elements: [
     {id: 'cat', type: 'character', description: 'cat', palette: ['#ff0000']},
     {id: 'sign', type: 'text', description: 'cat', text: 'CAT sign'},
@@ -32,7 +32,7 @@ test('submission prepares layout prose in one batch and preserves the authored l
 });
 
 test('generated-map provenance survives chat normalization without changing generation inputs', async () => {
-  const profile = await mossProfile(mossCatalog.find(p => p.id === 'moss_sft_controlled'));
+  const profile = await mossProfile();
   const layoutSignature = JSON.stringify([['box', .1, .2, .3, .4]]);
   const value = normalizeSpatialInput({guides: {color: {image: {filename: 'regions.png'}, kind: 'color', layoutSignature}}});
   const stored = normalizeSpatialStore({[profile.id]: JSON.parse(JSON.stringify(value))})[profile.id];
@@ -48,7 +48,7 @@ test('generated-map provenance survives chat normalization without changing gene
 });
 
 test('saved spatial settings restore independently, including disabled items and precise layer order', async () => {
-  const profile = await mossProfile(mossCatalog.find(p => p.id === 'moss_sft_controlled'));
+  const profile = await mossProfile();
   const value = normalizeSpatialInput({contract: spatialContractKey(profile), enabled: false, alignment: 'crop',
     elements: [{id: 'back', x: .123456, type: 'character', description: 'Person'}, {id: 'front', type: 'text', text: 'OPEN'}],
     guides: {color: {enabled: false, kind: 'color', image: {filename: 'colors.png'}, layoutSignature: 'original'},
@@ -63,7 +63,7 @@ test('saved spatial settings restore independently, including disabled items and
 });
 
 test('legacy snapshots restore compiled layout, characters, palettes and named maps using saved graph', async () => {
-  const profile = await mossProfile(mossCatalog.find(p => p.id === 'moss_sft_controlled'));
+  const profile = await mossProfile();
   const value = normalizeSpatialInput({alignment: 'stretch', elements: [
     {id: 'back', x: .12, y: .2, width: .3, height: .4, type: 'character', description: 'Person', palette: ['#abcdef']},
     {id: 'front', x: .1, y: .1, width: .2, height: .2, type: 'text', text: 'OPEN'},

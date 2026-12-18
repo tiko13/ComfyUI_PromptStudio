@@ -254,7 +254,7 @@
     "id": "moss_sft_bf16",
     "name": "MOSS Image SFT BF16",
     "category": "diffusion_models",
-    "relative_path": "MOSS-SFT/moss_image_sft_bf16.safetensors",
+    "relative_path": "MOSS/moss_image_sft_bf16.safetensors",
     "aliases": [
       "moss_image_sft_bf16.safetensors"
     ],
@@ -290,19 +290,6 @@
     "source_url": "https://huggingface.co/Comfy-Org/MOSS-Image"
   },
   {
-    "id": "moss_destripe",
-    "name": "MOSS SFT Destripe",
-    "category": "loras",
-    "relative_path": "MOSS-Required/moss_sft_destripe_top64_bf16.safetensors",
-    "aliases": [
-      "moss_sft_destripe_top64_bf16.safetensors"
-    ],
-    "size": 1900586,
-    "sha256": "fcd0d025f6a62dfe3171ab11fe9b3119eac735e22b94913c4efe45d8c69c2da9",
-    "url": "https://huggingface.co/nynxz/MOSS-Image/resolve/138539ab15d94841c2736503953c4f7c45ae7dbc/loras/moss_sft_destripe_top64_bf16.safetensors?download=true",
-    "source_url": "https://huggingface.co/nynxz/MOSS-Image"
-  },
-  {
     "id": "flux2_vae_diffusers",
     "name": "Flux2 VAE (official Diffusers serialization)",
     "category": "vae",
@@ -314,16 +301,16 @@
     "source_url": "https://huggingface.co/Comfy-Org/flux2-dev"
   },
   {
-    "id": "moss_sft_dmd8",
-    "name": "MOSS SFT 8-step DMD v0.1",
+    "id": "moss_4step",
+    "name": "MOSS SFT 4-step LoRA (stage 2)",
     "category": "loras",
-    "relative_path": "MOSS-Required/MOSS_Image_SFT_8_steps_dmd_v0.1.safetensors",
+    "relative_path": "MOSS/_moss_sft_4step_rank_64_lora_comfyui.safetensors",
     "aliases": [
-      "MOSS_Image_SFT_8_steps_dmd_v0.1.safetensors"
+      "moss_sft_4step_rank_64_lora_comfyui.safetensors"
     ],
-    "size": 1189176800,
-    "sha256": "4abb14e39c1a59018907581e609f43616ec6810126144ec2b1d2e6f8969628fe",
-    "url": "https://civitai.com/api/download/models/3411385?fileId=3303549",
-    "source_url": "https://civitai.red/models/3006599/moss-image-turbo-loras?modelVersionId=3411385"
+    "size": 594633680,
+    "sha256": "173c30d319b18d7dfda78e53883a8953d747696a5ad17dae06d389891c0c5628",
+    "url": "https://huggingface.co/lvladikov/MOSS-SFT-Distill-4step-LoRA/resolve/a4d7d0e0fdb301ff373ef5db0dc3a51294d6a18c/moss_sft_4step_rank_64_lora_comfyui.safetensors?download=true",
+    "source_url": "https://huggingface.co/lvladikov/MOSS-SFT-Distill-4step-LoRA"
   }
 ]

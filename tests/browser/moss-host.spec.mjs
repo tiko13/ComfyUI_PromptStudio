@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {startFixture} from './fixture.mjs';
-import {mossCatalog,mossProfile} from '../moss-fixture.mjs';
+import {mossProfile} from '../moss-fixture.mjs';
 
 const fixture=await startFixture();
-const profile=await mossProfile(mossCatalog.find(p=>p.id==='moss_sft_controlled'));
+const profile=await mossProfile();
 try {
   await fixture.context.route('**/extensions/ComfyUI_PromptStudio/js/prompt_studio.js',async route=>{
     const response=await route.fetch();

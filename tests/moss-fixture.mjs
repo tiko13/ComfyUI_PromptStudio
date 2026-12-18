@@ -4,7 +4,7 @@ import {createWorkflowTemplateBuilder} from '../web/js/prompt-studio/generation/
 export const mossCatalog = JSON.parse(readFileSync(new URL('../setup/catalog.json',import.meta.url))).packs.filter(p=>p.family==='MOSS Image');
 export const mossWorkflow = pack => JSON.parse(readFileSync(new URL('../setup/workflows/'+pack.file,import.meta.url)));
 
-export async function mossProfile(pack) {
+export async function mossProfile(pack=mossCatalog[0]) {
  const workflow=mossWorkflow(pack), registry={}, previous=globalThis.LiteGraph;
  for(const node of workflow.nodes) {
   class Node {}

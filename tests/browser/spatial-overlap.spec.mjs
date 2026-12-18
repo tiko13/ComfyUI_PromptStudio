@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import {join} from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import {startFixture} from './fixture.mjs';
-import {mossCatalog, mossProfile} from '../moss-fixture.mjs';
+import {mossProfile} from '../moss-fixture.mjs';
 
 const fixture = await startFixture();
-const profile = await mossProfile(mossCatalog.find(p => p.id === 'moss_sft_controlled'));
+const profile = await mossProfile();
 try {
   const page = await fixture.newPage();
   await page.setViewportSize({width: 3440, height: 1440});

@@ -1,7 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {choiceStage, validateChoiceGraph, createChoiceController, recordChoiceStage, choiceStageOutputs, normalizeChoiceStages} from '../web/js/prompt-studio/generation/intermediate-choice.js';
-import {mossCatalog,mossProfile} from './moss-fixture.mjs';
 const n=(class_type,inputs={})=>({class_type,inputs});
 test('Choice results retain stage order, survive serialization and tolerate repeated completion',()=>{
  const base={filename:'base.webp',type:'output',subfolder:'test'}, refined={...base,filename:'refined.webp'};
@@ -47,22 +46,6 @@ test('chained choices stop again and reject disconnected, mixed-branch and ambig
  assert.throws(()=>validateChoiceGraph(mixed,['5','7']),/exactly one/);
  const parallel=graph();parallel.output['8']=n('Save',{images:['2',0]});
  assert.throws(()=>validateChoiceGraph(parallel,['5','7','8']),/exactly one/);
-});
-
-test('MOSS SFT choice uses requested adapter and refines the captured image without re-running the base sampler',async()=>{
- const p=await mossProfile(mossCatalog.find(p=>p.id==='moss_sft_dmd8_choice'));
- const first=choiceStage(p.snapshot,p.resultNodeIds);
- assert.equal(first.gate.labels[0],'Refine');
- const out=first.snapshot.output;
- assert.equal(out['14'].inputs.steps,8);assert.equal(out['14'].inputs.cfg,1);
- assert.match(out['6'].inputs.lora_name,/MOSS_Image_SFT_8_steps_dmd_v0.1/);
- assert.equal(out['1'].inputs.model_type,'MOSS-SFT');
- assert.equal(out['17'].inputs.save_intermediate,true);
- const next=choiceStage(p.snapshot,p.resultNodeIds,{'17':{index:0,token:'t',ticket:'c'}});
- assert.equal(next.snapshot.output['14'],undefined);
- assert.equal(next.snapshot.output['20'].inputs.denoise,0.15);
- assert.equal(next.snapshot.output['20'].inputs.steps,4);
- assert.deepEqual(next.snapshot.output['18'].inputs.image,['17',0]);
 });
 
 test('controller drops superseded reservations and scopes choices to their chat',async()=>{

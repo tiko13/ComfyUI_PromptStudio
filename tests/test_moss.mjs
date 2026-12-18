@@ -3,41 +3,53 @@ import {test} from 'node:test';
 import {mossCatalog,mossProfile} from './moss-fixture.mjs';
 import {applySpatialInputs,normalizeSpatialSnapshot,spatialValue,spatialDefaults,spatialContractKey,layoutBinding,normalizeSpatialInput,spatialDimensions} from '../web/js/prompt-studio/generation/spatial-inputs.js';
 import {namedStructureInputs,capabilityNode} from '../web/js/prompt-studio/generation/workflow-capabilities.js';
-import {validateMossRecipe} from '../web/js/prompt-studio/generation/moss-recipe.js';
 import {createChatModel} from '../web/js/prompt-studio/chat/model.js';
 import {snapshotForPlotCell} from '../web/js/prompt-studio/plot/model.js';
 
-test('MOSS presets reuse Studio roles and native layout, loaders, samplers and conditioning',async()=>{
- assert.equal(mossCatalog.length,3);
- for(const pack of mossCatalog){
-  const p=await mossProfile(pack),dmd=pack.id==='moss_sft_dmd8_choice',controlled=pack.id.endsWith('controlled');
-  const out=Object.values(p.snapshot.output),get=type=>out.find(n=>n.class_type===type);
-  assert.equal(p.kind,'create');assert.equal(p.resultNodeIds.length,1);assert.equal(get('CLIPLoader').inputs.type,'moss_image');
-  assert.equal(p.loraNodes.length,1);assert.equal(p.modelNodes.length,1);
-  assert.equal(p.samplingNodes[0].controls.steps,dmd?8:50);assert.equal(p.samplingNodes[0].controls.cfg,dmd?1:3);
-  assert.equal(p.samplingNodes[0].controls.scheduler,dmd?'normal':'sgm_uniform');
-  assert.equal(Boolean(get('SkipLayerGuidanceDiTSimple')),!dmd);
-  assert.ok(layoutBinding(p));assert.equal(p.additionalInputs.length,dmd?1:controlled?5:2);
-  assert.equal(namedStructureInputs(p).length,controlled?2:0);assert.equal(capabilityNode(p,'PS_StructureInput'),null);
-  assert.equal(out.filter(n=>n.class_type==='LoraLoaderModelOnly').length,controlled?2:1);
-  assert.deepEqual(get('EmptyFlux2LatentImage').inputs.width,[p.promptNodeId,2]);
-  const snap=structuredClone(p.snapshot),value=spatialValue({},p);
-  if(controlled)value.guides.depth={image:{filename:'depth.png'},kind:'depth',enabled:true};
-  applySpatialInputs(snap,p,value);assert.doesNotThrow(()=>validateMossRecipe(snap,p));
-  const boxes=snap.output[layoutBinding(p).boxesId].inputs;
-  assert.deepEqual(boxes.editor_state,{__value__:[]});
-  assert.deepEqual(boxes.last_incoming,{__value__:[]});
-  // ComfyUI treats every bare array input as a [node ID, output slot] link.
-  for(const node of Object.values(snap.output))for(const input of Object.values(node.inputs)){
-   if(!Array.isArray(input))continue;
-   assert.equal(input.length,2);assert.ok(snap.output[input[0]]);assert.ok(Number.isInteger(input[1]));
-  }
-  if(controlled){get('MOSSImageControl').inputs.end_percent=-1;assert.throws(()=>validateMossRecipe(p.snapshot,p),/Control requires/);}
+test('Two Stage shares noise and content LoRAs, gates maps and saves only the final image',async()=>{
+ assert.deepEqual(mossCatalog.map(p=>p.id),['moss_two_stage']);
+ const p=await mossProfile(),out=p.snapshot.output;
+ assert.equal(p.kind,'create');assert.deepEqual(p.resultNodeIds,['20']);
+ assert.equal(out[2].inputs.type,'moss_image');
+ assert.equal(p.loraNodes.length,1);assert.equal(p.modelNodes.length,1);
+ assert.equal(out[53].inputs.model_type,'MOSS');
+ assert.equal(out[53].inputs.unet_name,'MOSS/moss_image_sft_bf16.safetensors');
+ assert.equal(out[38].inputs.lora_type,'MOSS');
+ assert.deepEqual(out[38].inputs.model,['53',0]);
+ assert.deepEqual(out[44].inputs.model,['38',0]);
+ assert.deepEqual(out[44].inputs.strength_model,['45',0]);
+ assert.deepEqual(out[45].inputs,{expression:'max(a, b)','values.a':['41',1],'values.b':['42',1]});
+ assert.deepEqual(out[7].inputs.model,['44',0]);
+ assert.deepEqual(out[9].inputs.model,['7',0]);
+ assert.deepEqual(out[10].inputs.model,['8',0]);
+ assert.deepEqual(out[8].inputs.model,['7',0]);assert.equal(out[8].inputs.strength_model,.5);
+ assert.deepEqual(p.additionalInputs.map(i=>[i.label,i.targetNodeId,i.defaultValue]),
+   [['Stage 1 steps','14',6],['Stage 2 steps','15',12]]);
+ for(const [id,guider,schedule,steps,cfg] of [[16,'9','14',6,4],[18,'10','15',12,2.5]]){
+  assert.equal(out[id].class_type,'SamplerCustomAdvanced');
+  assert.deepEqual(out[id].inputs.noise,['11',0]);
+  assert.deepEqual(out[id].inputs.guider,[guider,0]);assert.equal(out[guider].inputs.cfg,cfg);
+  assert.deepEqual(out[id].inputs.sigmas,[schedule,0]);assert.equal(out[schedule].inputs.interpolate_to_steps,steps);
+ }
+ assert.deepEqual(out[17].inputs.samples,['16',0]);assert.deepEqual(out[18].inputs.latent_image,['17',0]);
+ assert.deepEqual(out[19].inputs.samples,['18',0]);assert.deepEqual(out[28].inputs.image,['19',0]);
+ assert.deepEqual(out[28].inputs.width,[p.promptNodeId,2]);assert.deepEqual(out[28].inputs.height,[p.promptNodeId,3]);
+ assert.deepEqual(out[20].inputs.images,['28',0]);
+ assert.deepEqual(namedStructureInputs(p).map(s=>s.key),['color','depth']);assert.equal(capabilityNode(p,'PS_StructureInput'),null);
+ const snap=structuredClone(p.snapshot);
+ applySpatialInputs(snap,p,spatialValue({},p));
+ const boxes=snap.output[layoutBinding(p).boxesId].inputs;
+ assert.deepEqual(boxes.editor_state,{__value__:[]});
+ assert.deepEqual(boxes.last_incoming,{__value__:[]});
+ // ComfyUI treats every bare array input as a [node ID, output slot] link.
+ for(const node of Object.values(snap.output))for(const input of Object.values(node.inputs)){
+  if(!Array.isArray(input))continue;
+  assert.equal(input.length,2);assert.ok(snap.output[input[0]]);assert.ok(Number.isInteger(input[1]));
  }
 });
 
 test('layouts, maps, character numbering and snapshots stay isolated across chats and recipes',async()=>{
- const p=await mossProfile(mossCatalog.find(p=>p.id==='moss_sft_controlled')),value=normalizeSpatialInput({contract:spatialContractKey(p),alignment:'crop',elements:[
+ const p=await mossProfile(),value=normalizeSpatialInput({contract:spatialContractKey(p),alignment:'crop',elements:[
   {id:'sign',type:'text',x:.2,y:.1,width:.3,height:.2,text:'HELLO',description:'wooden sign'},
   {id:'person',type:'character',x:.5,y:.2,width:.4,height:.7,description:'woman',palette:['#ff0000']}
  ],guides:{color:{image:{filename:'color.png'},kind:'color'},depth:{image:{filename:'depth.png'},kind:'depth',invert:true}}});
@@ -64,7 +76,7 @@ test('layouts, maps, character numbering and snapshots stay isolated across chat
 });
 
 test('layout contracts reject ambiguous wiring and preserve non-square workflow defaults',async()=>{
- const p=await mossProfile(mossCatalog[0]),binding=layoutBinding(p);
+ const p=await mossProfile(),binding=layoutBinding(p);
  p.snapshot.output[p.promptNodeId].inputs.resolution_width=1536;p.snapshot.output[p.promptNodeId].inputs.resolution_height=768;
  p.snapshot.output[binding.boxesId].inputs.editor_state=[{x:768,y:384,width:384,height:192,metadata:{desc:'box'}}];
  assert.equal(spatialDefaults(p).elements[0].x,.5);assert.equal(spatialDefaults(p).elements[0].y,.5);
@@ -75,7 +87,7 @@ test('layout contracts reject ambiguous wiring and preserve non-square workflow 
 });
 
 test('a layout can use exact output pixels independently of the sampler grid',async()=>{
- const p=await mossProfile(mossCatalog[0]),snapshot=structuredClone(p.snapshot);
+ const p=await mossProfile(),snapshot=structuredClone(p.snapshot);
  Object.assign(snapshot.output[p.promptNodeId].inputs,{resolution_width:620,resolution_height:340});
  const value=spatialValue({},p);
  value.elements=[{id:'sign',type:'text',x:.5,y:.5,width:.25,height:.25,text:'OPEN'}];
@@ -85,20 +97,16 @@ test('a layout can use exact output pixels independently of the sampler grid',as
  assert.equal(boxes.widgets_values[2][0].x,310);
 });
 
-test('control recipe requires a map and duplicate recipe LoRAs fail early',async()=>{
- const p=await mossProfile(mossCatalog.find(p=>p.id==='moss_sft_controlled'));
- assert.throws(()=>validateMossRecipe(p.snapshot,p),/Add a color or depth/);
- const value=spatialValue({},p);value.guides.depth={kind:'depth',image:{filename:'x.png'}};applySpatialInputs(p.snapshot,p,value);
- const user=Object.values(p.snapshot.output).find(n=>n.class_type==='KCPP_PromptStudioLoraLoader');
- user.inputs.lora_stack_json=JSON.stringify([{name:'other/moss_sft_destripe_top64_bf16.safetensors',strength:1}]);
- assert.throws(()=>validateMossRecipe(p.snapshot,p),/duplicate/);
+test('simultaneous maps must align',async()=>{
+ const p=await mossProfile(),value=spatialValue({},p);
+ value.guides.depth={kind:'depth'};
  value.guides.color={kind:'color',image:{filename:'regions.png',width:100,height:200}};
  value.guides.depth.image={filename:'depth.png',width:100,height:100};
  assert.throws(()=>applySpatialInputs(p.snapshot,p,value),/matching aspect ratios/);
 });
 
-test('plot cells preserve captured maps and validate adapters after axis overrides',async()=>{
- const p=await mossProfile(mossCatalog.find(p=>p.id==='moss_sft_controlled'));
+test('plot cells preserve captured maps and allow generation without maps',async()=>{
+ const p=await mossProfile();
  const value=spatialValue({},p);value.guides.depth={kind:'depth',image:{filename:'saved-depth.png'}};
  applySpatialInputs(p.snapshot,p,value);
  const plot={axes:[],base:{workflowSnapshot:p.snapshot,promptNodeId:p.promptNodeId,resultNodeIds:p.resultNodeIds}};
@@ -108,11 +116,11 @@ test('plot cells preserve captured maps and validate adapters after axis overrid
  cell.output[slot.id].inputs.reference_json='';
  assert.notEqual(p.snapshot.output[slot.id].inputs.reference_json,'');
  plot.base.workflowSnapshot.output[slot.id].inputs.reference_json='';
- assert.throws(()=>snapshotForPlotCell(plot,{finalPrompt:'A scene'}),/Add a color or depth/);
+ assert.equal(snapshotForPlotCell(plot,{finalPrompt:'A scene'}).output[slot.id].inputs.reference_json,'');
 });
 
 test('old MOSS submissions and plot cells repair list widgets without changing captured layout or links',async()=>{
- const p=await mossProfile(mossCatalog[0]),binding=layoutBinding(p),before=structuredClone(p.snapshot);
+ const p=await mossProfile(),binding=layoutBinding(p),before=structuredClone(p.snapshot);
  const snap=structuredClone(before),boxes=snap.output[binding.boxesId].inputs;
  boxes.bboxes='[{"desc":"captured box","bbox":[0,0,500,500]}]';
  boxes.editor_state=[{x:1,y:2,width:3,height:4},{x:5,y:6,width:7,height:8}];
