@@ -5446,10 +5446,10 @@ body.promptstudio-popout-body #promptstudio-prompt-studio.promptstudio-chats-ope
   .promptstudio-actions .promptstudio-primary {
     grid-column: auto;
     min-width: 0;
-    overflow: hidden;
+    height: auto;
     font-size: 11px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .promptstudio-toggles {

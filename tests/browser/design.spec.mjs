@@ -60,6 +60,14 @@ try {
  assert.ok(await narrow.evaluate(el=>el.scrollWidth<=el.clientWidth+1 &&
    [...el.querySelectorAll('button')].filter(b=>b.checkVisibility()).every(b=>b.scrollWidth<=b.clientWidth+1)),
    'Narrow toolbar actions fit their targets');
+ if (!videoEnabled) {
+   // Exercise wider fallback font metrics even on hosts with a compact system font.
+   const wideLabel=await page.addStyleTag({content:'#promptstudio-send { letter-spacing: 3px; }'});
+   assert.ok(await narrow.locator('#promptstudio-send').evaluate(b=>
+     b.scrollWidth<=b.clientWidth+1 && b.scrollHeight<=b.clientHeight+1),
+     'The full primary action stays readable at 320px with wider text');
+   await wideLabel.evaluate(el=>el.remove());
+ }
  for(const width of [1440,768,390]) {
   await page.setViewportSize({width,height:1000});
   const bounds=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,client:document.documentElement.clientWidth}));
