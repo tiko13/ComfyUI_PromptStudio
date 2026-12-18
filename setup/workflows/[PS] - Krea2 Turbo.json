@@ -1155,8 +1155,8 @@
               "ver": "0.25.0",
               "models": [
                 {
-                  "name": "qwen3vl_4b_fp8_scaled.safetensors",
-                  "url": "https://huggingface.co/Comfy-Org/Krea-2/resolve/main/text_encoders/qwen3vl_4b_fp8_scaled.safetensors",
+                  "name": "qwen3vl_4b_bf16.safetensors",
+                  "url": "https://huggingface.co/Comfy-Org/Krea-2/resolve/e5ea8b4dd7f38f348b138eb0fe29f92c0e367e96/text_encoders/qwen3vl_4b_bf16.safetensors?download=true",
                   "directory": "text_encoders"
                 }
               ],
@@ -1284,11 +1284,11 @@
               "Node name for S&R": "KCPP_PromptStudioModelLoader"
             },
             "widgets_values": [
-              "krea2",
+              "Krea2",
               "Krea2\\krea2_turbo_fp8_scaled.safetensors"
             ],
             "widgets_values_named": {
-              "model_type": "krea2",
+              "model_type": "Krea2",
               "unet_name": "Krea2\\krea2_turbo_fp8_scaled.safetensors"
             }
           },
@@ -1598,11 +1598,11 @@
               "promptstudio_asset": "textfusion"
             },
             "widgets_values": [
-              "Krea2\\_Krea2_TextFusion_Refusal_Reduction.safetensors",
+              "Krea2\\Krea2_TextFusion_Refusal_Reduction.safetensors",
               1
             ],
             "widgets_values_named": {
-              "lora_name": "Krea2\\_Krea2_TextFusion_Refusal_Reduction.safetensors",
+              "lora_name": "Krea2\\Krea2_TextFusion_Refusal_Reduction.safetensors",
               "strength_model": 1
             }
           }

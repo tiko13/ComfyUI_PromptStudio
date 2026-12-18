@@ -210,6 +210,29 @@ class SetupTests(unittest.TestCase):
                 self.assertEqual(self.row(self.service.plan(self.user, request), "textfusion")["choice"], canonical)
                 self.paths.files.pop(("loras", alternate))
 
+    def test_raw_create_and_upscale_match_catalog_defaults(self):
+        for pack in ("create", "upscale"):
+            flow = self.service.workflow_source(pack)
+            required = next(p["requirements"] for p in self.catalog["packs"] if p["id"] == pack)
+            for requirement in self.catalog["requirements"]:
+                if requirement["id"] not in required:
+                    continue
+                binding = requirement["binding"]
+                asset = self.service.assets[requirement["default_asset"]]
+                loader = next(n for n in SETUP.workflow_nodes(flow) if n["type"] == binding["type"])
+                value = loader["widgets_values"][binding["index"]]
+                self.assertEqual(value, loader["widgets_values_named"][binding["field"]])
+                expected = asset["relative_path"]
+                if requirement["id"] == "textfusion":
+                    # Setup prefixes the installed adapter to hide it from the content picker.
+                    download = asset["url"].split("?")[0].rsplit("/", 1)[1]
+                    self.assertEqual(expected, f"Krea2/_{download}")
+                    expected = f"Krea2/{download}"
+                self.assertEqual(value.replace("\\", "/"), expected)
+                for model in loader.get("properties", {}).get("models", []):
+                    self.assertEqual(model["name"], value)
+                    self.assertIn(value, model["url"])
+
     def test_unknown_choices_and_arbitrary_paths_are_rejected(self):
         for payload in [{"packs": ["../oops"]}, {"choices": {"encoder": "../file"}}, {"choices": {"encoder": "__download__:unknown"}}]:
             with self.assertRaises(ValueError): self.service.plan(self.user, payload)

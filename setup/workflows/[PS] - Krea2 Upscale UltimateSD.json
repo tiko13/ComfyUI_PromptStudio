@@ -70,12 +70,12 @@
         }
       },
       "widgets_values": [
-        "qwen3vl_4b_fp8_scaled.safetensors",
+        "qwen3vl_4b_bf16.safetensors",
         "krea2",
         "default"
       ],
       "widgets_values_named": {
-        "clip_name": "qwen3vl_4b_fp8_scaled.safetensors",
+        "clip_name": "qwen3vl_4b_bf16.safetensors",
         "type": "krea2",
         "device": "default"
       },
@@ -534,10 +534,10 @@
         "ver": "0.28.0"
       },
       "widgets_values": [
-        "NMKD-Superscale-SP_178000_G.pth"
+        "4x_NMKD-Superscale-SP_178000_G.pth"
       ],
       "widgets_values_named": {
-        "model_name": "NMKD-Superscale-SP_178000_G.pth"
+        "model_name": "4x_NMKD-Superscale-SP_178000_G.pth"
       }
     },
     {
@@ -900,11 +900,11 @@
         "promptstudio_asset": "textfusion"
       },
       "widgets_values": [
-        "Krea2\\_Krea2_TextFusion_Refusal_Reduction.safetensors",
+        "Krea2\\Krea2_TextFusion_Refusal_Reduction.safetensors",
         1
       ],
       "widgets_values_named": {
-        "lora_name": "Krea2\\_Krea2_TextFusion_Refusal_Reduction.safetensors",
+        "lora_name": "Krea2\\Krea2_TextFusion_Refusal_Reduction.safetensors",
         "strength_model": 1
       }
     },
@@ -1081,11 +1081,11 @@
         "Node name for S&R": "KCPP_PromptStudioModelLoader"
       },
       "widgets_values": [
-        "",
+        "Krea2",
         "Krea2\\krea2_turbo_fp8_scaled.safetensors"
       ],
       "widgets_values_named": {
-        "model_type": "",
+        "model_type": "Krea2",
         "unet_name": "Krea2\\krea2_turbo_fp8_scaled.safetensors"
       }
     }
