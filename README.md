@@ -226,7 +226,9 @@ Attachments pasted into the chat composer remain LLM context, not diffusion inpu
 
 *One prompt, six settings: Steps across columns and CFG down rows.*
 
-A new empty session offers **Start XY(Z) plot** alongside ordinary prompt and image-import actions. The plot builder uses the selected `[PS]` creation workflow and supports X and Y axes plus an optional Z axis. Each axis independently targets a workflow-owned model, LoRA, LoRA strength, seed, sampler, scheduler, step count, CFG, or denoise strength. Model and LoRA axes can add one item or every available item; numerical axes accept individual values, ranges, and random seed batches. Duplicate workflow targets and plots larger than 512 cells are rejected before submission.
+A new empty session offers **Start XY(Z) plot** alongside ordinary prompt and image-import actions. The plot builder uses the selected `[PS]` creation workflow and supports X and Y axes plus an optional Z axis. Choose a model, LoRA, LoRA strength, seed, sampler, scheduler, step count, CFG, denoise strength or **Workflow Input**. Model and LoRA axes can add one item or every available item. Numerical axes accept individual values and ranges. Seed also offers random batches. Duplicate workflow targets and plots larger than 512 cells are rejected before submission.
+
+For a two-stage workflow, choose **Workflow Input** for X and Y, then select each stage's step control as its target. Add Z and select **Seed** to repeat the grid with different seeds. A single shared RandomNoise source controls both stages automatically.
 
 Generated images also offer a small **XYZ** button immediately to the right of the Video Studio handoff button. Choose **Main prompt (LLM mode)** or **Final prompt (normal mode)** to open a new plot session with the selected prompt, session controls, and saved generation inputs, including model, LoRAs, resolution, and sampling parameters. The source session stays intact and no generation starts until you configure and start the plot. This action requires an available creation workflow; edit and upscale workflows are not supported by the plot builder.
 
@@ -635,7 +637,7 @@ If a `[PS]` workflow contains more than one compatible prompt node, Prompt Studi
 
 Use **Prompt Studio Sampler** in place of the standard KSampler when a saved `[PS]` workflow should expose deterministic sampling controls to XY(Z) plots. It is a drop-in sampler with the same model, conditioning, latent, seed, steps, CFG, sampler, scheduler, and denoise inputs and the same latent output. Normal ComfyUI execution still calls the standard `common_ksampler` implementation.
 
-Prompt Studio discovers only this explicit node contract for seed and sampling axes. It never searches arbitrary workflow inputs named `seed`, `cfg`, or `scheduler`, which prevents a plot from silently changing an unrelated node. Multiple Prompt Studio Samplers are supported; the axis builder names the exact target node.
+The **Seed** axis also recognizes Qwen Turbo samplers, KSampler, KSamplerAdvanced and RandomNoise. Choose a specific source or **All seed sources** to apply the same value to every eligible source. Linked fields keep their wiring. Use **Prompt Studio Sampler** for the full set of sampling axes or expose individual widgets through **Prompt Studio Input**.
 
 ![Empty Latent Image connected through Prompt Studio Sampler to VAE Decode](docs/images/screenshots/34-sampler-canvas.png)
 
@@ -671,7 +673,17 @@ When the active workflow contains this loader, Prompt Studio shows a **Model** s
 
 ## Prompt Studio Input
 
-Connect **Prompt Studio Input** to exactly one supported widget input to expose that value under **Additional Inputs** in Studio. Give the node a descriptive title, such as **Image steps**, so the control has a useful label. The connected input supplies its type, bounds, and available choices.
+Connect **Prompt Studio Input** to exactly one supported widget input. Give the node a descriptive title, such as **Image steps**. The connected input supplies its type, bounds and choices.
+
+Set **Visibility** after connecting, save the workflow and refresh Studio's workflows.
+
+| Visibility | Additional Inputs in Image and Video | Workflow Input axis in Image |
+| --- | --- | --- |
+| Both (default for existing and new nodes) | Yes | Yes |
+| Generation only | Yes | No |
+| Plot only | No | Yes |
+
+Plot-only inputs ignore saved generation overrides. A plot-only seed still follows ordinary reroll behavior outside plots.
 
 ![A Prompt Studio Input titled Image steps feeds 25 into the sampler steps input](docs/images/screenshots/39-workflow-input-canvas.png)
 

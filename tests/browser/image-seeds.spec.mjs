@@ -19,12 +19,16 @@ try {
     const chat = state.chats.find(c => c.id === state.activeChatId);
     state.workflowProfiles = [{id:'seed',path:'seed',name:'Seed test',kind:'create',promptNodeId:'1',resultNodeIds:['4'],
       loraNodes:[],modelNodes:[],additionalInputs:[normalizePromptStudioInputDescriptor({id:'6',targetNodeId:'5',targetInputName:'seed',
-        label:'Fixed seed',schema:{type:'INT'},defaultValue:31})],snapshot:{workflow:{nodes:[],links:[]},output:{
+        label:'Fixed seed',schema:{type:'INT'},defaultValue:31}),
+        normalizePromptStudioInputDescriptor({id:'7',targetNodeId:'3',targetInputName:'noise_seed',
+          label:'Plot seed',visibility:'Plot only',schema:{type:'INT'},defaultValue:23})],snapshot:{workflow:{nodes:[],links:[]},output:{
         '1':{class_type:'KCPP_PromptSlot',inputs:{prompt:'Initial'}},
         '2':{class_type:'KCPP_PromptStudioSampler',inputs:{seed:17}},
         '3':{class_type:'RandomNoise',inputs:{noise_seed:23}},
         '4':{class_type:'SaveImage',inputs:{}},
         '5':{class_type:'KCPP_PromptStudioSampler',inputs:{seed:0}},
+        '8':{class_type:'KSamplerAdvanced',inputs:{noise_seed:['9',0]}},
+        '9':{class_type:'PrimitiveInt',inputs:{value:33}},
       }}}];
     state.workflowBusy = true; state.apiConnected = true;
     Object.assign(chat,{initialized:true,createWorkflowId:'seed',mainPrompt:'A teapot',finalPrompt:'A red teapot',
@@ -87,6 +91,8 @@ try {
   assert.equal(rapid[0].output['2'].inputs.seed,17,'First click with a changed Final uses the workflow seed');
   assert.notEqual(rapid[1].output['2'].inputs.seed,17,'Second click repeats the first accepted generation');
   assert.notEqual(rapid[1].output['3'].inputs.noise_seed,23,'Noise seed also changes on repeat');
+  assert.deepEqual(rapid[1].output['8'].inputs.noise_seed,['9',0]);
+  assert.equal(await page.locator('#promptstudio-additional-inputs-controls [aria-label="Plot seed"]').count(),0);
   assert.equal(rapid[1].output['5'].inputs.seed,31,'Explicit seed controls retain their selected value');
   console.log('Image seeds: validated repeats, changed Final, stale editor state, unchecked option, exact replay and rapid clicks passed.');
   assert.deepEqual(fixture.errors,[]);

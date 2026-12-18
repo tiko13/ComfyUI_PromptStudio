@@ -1,6 +1,10 @@
 export const PROMPT_STUDIO_INPUT_TYPE = "PromptStudioInput";
 export const PROMPT_STUDIO_INPUT_TITLE = "Prompt Studio Input";
-export const PROMPT_STUDIO_INPUT_PROFILE_VERSION = 3;
+export const PROMPT_STUDIO_INPUT_PROFILE_VERSION = 4;
+
+const VISIBILITY = ["Both", "Generation only", "Plot only"];
+const inputVisibility = value => VISIBILITY.includes(value) ? value : VISIBILITY[0];
+export const generationInputs = profile => (profile?.additionalInputs || []).filter(input => input.visibility !== "Plot only");
 
 const SUPPORTED_TYPES = new Set(["INT", "FLOAT", "BOOLEAN", "STRING", "COMBO"]);
 const DEFAULT_NODE_TITLES = new Set([PROMPT_STUDIO_INPUT_TYPE, PROMPT_STUDIO_INPUT_TITLE]);
@@ -172,6 +176,7 @@ function extractSerializedSubgraphInputs(snapshot, workflowData) {
         const targetLabel = String(input.label || input.localized_name || targetInputName).trim() || targetInputName;
         const descriptor = normalizePromptStudioInputDescriptor({
           id: descriptorId,
+          visibility: node.properties?.promptStudioVisibility,
           targetNodeId,
           targetInputName,
           label: explicitNodeTitle(node) || targetLabel,
@@ -230,6 +235,7 @@ export function normalizePromptStudioInputDescriptor(value) {
   };
   const descriptor = {
     id: String(value.id || "").trim(),
+    visibility: inputVisibility(value.visibility),
     targetNodeId: String(value.targetNodeId || "").trim(),
     targetInputName: String(value.targetInputName || "").trim(),
     label: String(value.label || value.targetInputName || "Input").trim(),
@@ -305,7 +311,7 @@ export function selectedPromptStudioInputValue(profileId, descriptor, selections
 }
 
 export function applyPromptStudioInputValues(snapshot, profile, selections) {
-  for (const descriptor of normalizePromptStudioInputDescriptors(profile?.additionalInputs)) {
+  for (const descriptor of normalizePromptStudioInputDescriptors(generationInputs(profile))) {
     const target = snapshot?.output?.[descriptor.targetNodeId];
     if (!target || !target.inputs || !Object.hasOwn(target.inputs, descriptor.targetInputName)) {
       throw new Error(`Additional Input “${descriptor.label}” no longer has its connected workflow input.`);
@@ -345,6 +351,7 @@ export function extractPromptStudioInputs(graph, snapshot, workflowData = null) 
     const targetLabel = String(input.label || input.localized_name || targetInputName).trim() || targetInputName;
     const descriptor = normalizePromptStudioInputDescriptor({
       id: String(node.id),
+      visibility: serialized?.properties?.promptStudioVisibility ?? node.properties?.promptStudioVisibility,
       targetNodeId,
       targetInputName,
       label: customTitle || targetLabel,
@@ -376,6 +383,35 @@ export function registerPromptStudioInputNode(LiteGraph = globalThis.LiteGraph) 
       super(title === PROMPT_STUDIO_INPUT_TYPE ? PROMPT_STUDIO_INPUT_TITLE : title);
       this.properties ||= {};
       this.properties.promptStudioInput = true;
+      this.properties.promptStudioVisibility = "Both";
+    }
+
+    // PrimitiveNode creates the value and optional control-after-generate widgets
+    // only when connected. Never occupy their indices or persist an extra value.
+    addVisibilityWidget() {
+      if (!this.widgets?.length || this.widgets.some(widget => widget.name === "Visibility")) return;
+      this.addWidget("combo", "Visibility", inputVisibility(this.properties.promptStudioVisibility), value => {
+        this.properties.promptStudioVisibility = inputVisibility(value);
+        this.graph?.change?.();
+      }, { values: [...VISIBILITY], serialize: false });
+      const [width, height] = this.computeSize();
+      this.setSize([Math.max(this.size[0], width), Math.max(this.size[1], height)]);
+    }
+
+    onAfterGraphConfigured(...args) {
+      super.onAfterGraphConfigured?.(...args);
+      this.addVisibilityWidget();
+    }
+
+    onConnectionsChange(...args) {
+      super.onConnectionsChange?.(...args);
+      this.addVisibilityWidget();
+    }
+
+    recreateWidget(...args) {
+      const value = super.recreateWidget(...args);
+      this.addVisibilityWidget();
+      return value;
     }
 
     onConnectOutput(slot, type, input, targetNode, targetSlot) {
@@ -386,6 +422,8 @@ export function registerPromptStudioInputNode(LiteGraph = globalThis.LiteGraph) 
 
     onSerialize(data) {
       super.onSerialize?.(data);
+      data.properties ||= {};
+      data.properties.promptStudioVisibility = inputVisibility(this.properties.promptStudioVisibility);
       if (!Array.isArray(data.widgets_values) && Array.isArray(this.widgets_values)) {
         data.widgets_values = structuredClone(this.widgets_values);
       }

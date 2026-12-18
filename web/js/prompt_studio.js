@@ -143,6 +143,7 @@ import { mountModelProfileSettings } from "./prompt-studio/ui/model-profile-sett
 import {
   PROMPT_STUDIO_INPUT_PROFILE_VERSION,
   applyPromptStudioInputValues,
+  generationInputs,
   promptStudioInputSelectionKey,
   promptStudioInputValue,
   registerPromptStudioInputNode,
@@ -162,6 +163,7 @@ import {
   plotPromptGroupKey,
   snapshotForPlotCell,
   validatePlotDraft,
+  validPlotInput,
 } from "./prompt-studio/plot/model.js";
 import { normalizeImageReference } from "./prompt-studio/chat/image-reference.js";
 import { createChatModel } from "./prompt-studio/chat/model.js";
@@ -2600,6 +2602,7 @@ function updatePlotChat(mutator, { render = true } = {}) {
   if (render) {
     renderChatList();
     syncPlotInspectorControls();
+    refreshAdditionalInputsSection();
     refreshModelSection();
     refreshLoraSection();
     renderPlotWorkspace();
@@ -2799,11 +2802,29 @@ async function populatePlotCatalogControls(select, add, addAll, axis, profile, a
   }
 }
 
-function renderPlotValueEditor(card, axis, profile, axisIndex) {
-  const type = plotAxisType(axis.type);
+function renderPlotValueEditor(card, axis, profile, axisIndex, target) {
+  let type = plotAxisType(axis.type);
+  const schema = target?.schema;
+  if (type.kind === "input") {
+    if (!schema) return;
+    type = {
+      kind: { INT: "integer", FLOAT: "number", STRING: "text", BOOLEAN: "choices", COMBO: "choices" }[schema.type],
+      label: target.label, min: schema.min, max: schema.max,
+      step: schema.step > 0 ? schema.step : schema.type === "INT" ? 1 : 0.1,
+    };
+  }
   const editor = document.createElement("div");
   editor.className = "promptstudio-plot-value-editor";
-  if (["catalog", "sampler", "scheduler", "llm_catalog"].includes(type.kind)) {
+  if (type.kind === "choices") {
+    const choices = schema.type === "BOOLEAN"
+      ? [{value: true, label: schema.labelOn}, {value: false, label: schema.labelOff}]
+      : schema.options.map(value => ({value, label: String(value) || "Empty"}));
+    const select = document.createElement("select");
+    choices.forEach(({label}, index) => select.add(new Option(label, String(index))));
+    editor.append(select,
+      plotButton("Add", () => addPlotAxisValues(axisIndex, [choices[select.selectedIndex]])),
+      plotButton("Add all", () => addPlotAxisValues(axisIndex, choices)));
+  } else if (["catalog", "sampler", "scheduler", "llm_catalog"].includes(type.kind)) {
     const select = document.createElement("select");
     select.appendChild(new Option("Loading…", ""));
     const add = plotButton("Add", () => {});
@@ -2820,8 +2841,8 @@ function renderPlotValueEditor(card, axis, profile, axisIndex) {
     value.rows = 2;
     value.placeholder = `Enter a ${type.label.toLowerCase()} value`;
     const add = plotButton("Add", () => {
-      const text = value.value.trim();
-      if (!text) return;
+      const text = schema ? value.value : value.value.trim();
+      if (!text.trim()) return;
       addPlotAxisValues(axisIndex, [{ label: text, value: text }]);
       value.value = "";
     });
@@ -2833,11 +2854,20 @@ function renderPlotValueEditor(card, axis, profile, axisIndex) {
   } else {
     const value = document.createElement("input");
     value.type = "number";
-    value.min = String(type.min);
-    value.max = String(type.max);
+    if (type.min != null) value.min = String(type.min);
+    if (type.max != null) value.max = String(type.max);
     value.step = String(type.step);
     value.placeholder = "Value";
+    const validNumber = input => {
+      const numeric = input.valueAsNumber;
+      const valid = schema ? validPlotInput(schema, numeric)
+        : Number.isFinite(numeric) && (axis.type !== "seed" || (Number.isSafeInteger(numeric) && numeric >= 0));
+      input.setCustomValidity(valid ? "" : `Enter a valid ${type.kind === "integer" ? "integer" : "number"} within the input limits.`);
+      if (!valid) input.reportValidity();
+      return valid;
+    };
     const add = plotButton("Add", () => {
+      if (!validNumber(value)) return;
       const numeric = Number(value.value);
       if (!Number.isFinite(numeric)) return;
       const normalized = type.kind === "integer" ? Math.trunc(numeric) : numeric;
@@ -2850,22 +2880,31 @@ function renderPlotValueEditor(card, axis, profile, axisIndex) {
     start.placeholder = "From";
     end.placeholder = "To";
     step.placeholder = "Step";
+    step.removeAttribute("min");
+    step.removeAttribute("max");
     step.value = String(type.step);
     if (axis.type === "seed") {
       start.value = "1";
       end.value = "5";
     }
     const addRange = plotButton("Add range", () => {
+      if (!validNumber(start) || !validNumber(end)) return;
       const first = Number(start.value);
       const last = Number(end.value);
       const increment = axis.type === "seed" ? 1 : Math.abs(Number(step.value));
-      if (![first, last, increment].every(Number.isFinite) || increment <= 0) return;
+      if (!Number.isFinite(increment) || increment <= 0 || (type.kind === "integer" && !Number.isSafeInteger(increment))) {
+        step.setCustomValidity("Enter a positive step matching the input type.");
+        step.reportValidity();
+        return;
+      }
+      step.setCustomValidity("");
       const direction = first <= last ? 1 : -1;
       const values = [];
       for (let current = first, guard = 0;
         (direction > 0 ? current <= last + increment / 1000 : current >= last - increment / 1000) && guard < 128;
         current += direction * increment, guard += 1) {
-        const normalized = type.kind === "integer" ? Math.trunc(current) : Number(current.toFixed(8));
+        const normalized = type.kind === "integer" ? Math.trunc(current) : Number(current.toPrecision(14));
+        if (schema && !validPlotInput(schema, normalized)) break;
         values.push({ label: String(normalized), value: normalized });
       }
       addPlotAxisValues(axisIndex, values);
@@ -2924,7 +2963,11 @@ function renderPlotAxis(axis, profile, axisIndex) {
   }));
   const targetSelect = document.createElement("select");
   const targets = plotAxisTargets(profile, axis.type);
-  for (const target of targets) targetSelect.appendChild(new Option(target.label, target.key, false, target.key === axis.targetKey));
+  for (const target of targets) {
+    const duplicate = targets.some(other => other !== target && other.label === target.label);
+    targetSelect.appendChild(new Option(duplicate ? `${target.label} · node ${target.nodeId}` : target.label,
+      target.key, false, target.key === axis.targetKey));
+  }
   if (!targets.length) targetSelect.appendChild(new Option("No compatible workflow target", ""));
   targetSelect.disabled = !targets.length || isLlmPlotAxisType(axis.type);
   targetSelect.addEventListener("change", () => updatePlotChat((draft) => {
@@ -2955,7 +2998,7 @@ function renderPlotAxis(axis, profile, axisIndex) {
     fields.appendChild(plotField("LoRA source", loraSelect));
   }
   card.appendChild(fields);
-  renderPlotValueEditor(card, axis, profile, axisIndex);
+  renderPlotValueEditor(card, axis, profile, axisIndex, targets.find(item => item.key === axis.targetKey));
   const chips = document.createElement("div");
   chips.className = "promptstudio-plot-chips";
   renderPlotAxisValues(chips, axis, axisIndex);
@@ -3039,7 +3082,7 @@ function renderPlotBuilder(history, chat) {
   zInput.addEventListener("change", () => updatePlotChat((value) => { value.zEnabled = zInput.checked; }));
   zToggle.append(zInput, document.createTextNode(" Add a Z axis (separate grid slices)"));
   shell.appendChild(zToggle);
-  const validation = validatePlotDraft(draft);
+  const validation = validatePlotDraft(draft, profile);
   const footer = document.createElement("footer");
   const summary = document.createElement("span");
   summary.className = "promptstudio-plot-validation";
@@ -3562,7 +3605,7 @@ async function startPlotRun() {
   if (!isPlotChat(chat) || chat.plotId || state.plotSubmitting.has(chat.id)) return;
   const profile = plotProfile(chat.plotDraft);
   chat.plotDraft = normalizePlotDraft(chat.plotDraft, profile);
-  const validation = validatePlotDraft(chat.plotDraft);
+  const validation = validatePlotDraft(chat.plotDraft, profile);
   if (!validation.valid) {
     state.plotErrors.set(chat.id, validation.errors.join(" "));
     renderPlotWorkspace();
@@ -4179,7 +4222,7 @@ function renderRunSummary() {
     : amplification && !auto ? "Update prompts only" : `Queue ${action === "edit" ? "an edit of the selected image" : "a new image"}`;
   const seed = state.panel.querySelector("#promptstudio-randomize-seed")?.checked
     ? "New seed on create / reroll" : "Workflow seed";
-  const inputs = (workflow?.additionalInputs || []).filter(descriptor =>
+  const inputs = generationInputs(workflow).filter(descriptor =>
     Object.hasOwn(state.additionalInputSelections, promptStudioInputSelectionKey(workflow.id, descriptor.id))).length;
   const stage = state.studioTurnBusyChatIds.has(state.activeChatId) ? "Preparing" : hasPendingStudioGenerations() ? "Generation queued / running" : "Ready";
   summary.textContent = `${stage} · ${operation}. ${workflow?.name || "Choose a compatible workflow in Settings"} · ${seed} · ${amplification ? "Main from chat; controls shape Final" : "Direct Final prompt"}${inputs ? ` · ${inputs} custom workflow inputs` : ""}`;
@@ -4552,6 +4595,12 @@ function buildAdditionalInputControl(profile, descriptor) {
     }
   }
   control.setAttribute("aria-label", descriptor.label);
+  const axis = activePlotAxes().find(item => item.bindings?.some(binding =>
+    binding.nodeId === descriptor.targetNodeId && binding.field === descriptor.targetInputName));
+  if (axis) {
+    reset.disabled = control.disabled = true;
+    context.textContent = `Controlled by ${axis.name.toUpperCase()} axis`;
+  }
   row.appendChild(control);
   return row;
 }
@@ -4561,8 +4610,8 @@ function refreshAdditionalInputsSection() {
   const container = state.panel?.querySelector("#promptstudio-additional-inputs-controls");
   const summary = state.panel?.querySelector("#promptstudio-additional-inputs-summary");
   if (!details || !container || !summary) return;
-  const profile = selectedWorkflowProfile(selectedAction());
-  const descriptors = Array.isArray(profile?.additionalInputs) ? profile.additionalInputs : [];
+  const profile = isPlotChat(activeChat()) ? plotProfile() : selectedWorkflowProfile(selectedAction());
+  const descriptors = generationInputs(profile);
   const spatial = Boolean(layoutBinding(profile) || namedStructureInputs(profile).length);
   details.hidden = !descriptors.length && !spatial;
   container.replaceChildren(...descriptors.map((descriptor) => buildAdditionalInputControl(profile, descriptor)));
@@ -6026,7 +6075,7 @@ async function createPlotFromGeneration(data, trigger) {
     for (const entry of normalizeGenerationModelState(data.modelState) || []) {
       settings.model_selections[modelSelectionKey(profile.id, entry.nodeId)] = entry.modelName;
     }
-    for (const descriptor of profile.additionalInputs || []) {
+    for (const descriptor of generationInputs(profile)) {
       const nodeInputs = snapshot?.output?.[descriptor.targetNodeId]?.inputs;
       if (nodeInputs && Object.hasOwn(nodeInputs, descriptor.targetInputName)) {
         settings.additional_input_selections[promptStudioInputSelectionKey(profile.id, descriptor.id)] = {
@@ -6115,7 +6164,7 @@ function storedGenerationSettings(data, fallback = newChatStudioSettings(capture
   for (const entry of normalizeGenerationModelState(data.modelState) || []) {
     settings.model_selections[modelSelectionKey(profileId, entry.nodeId)] = entry.modelName;
   }
-  for (const descriptor of profile?.additionalInputs || []) {
+  for (const descriptor of generationInputs(profile)) {
     const value = snapshot?.output?.[descriptor.targetNodeId]?.inputs?.[descriptor.targetInputName];
     if (value != null && !Array.isArray(value)) {
       settings.additional_input_selections[promptStudioInputSelectionKey(profileId, descriptor.id)] = {
@@ -7663,6 +7712,7 @@ function randomizeSnapshotSeeds(snapshot, additionalInputs = []) {
   for (const [nodeId, node] of Object.entries(snapshot?.output || {})) {
     for (const name of Object.keys(node?.inputs || {})) {
       if (!/^(seed|noise_seed)$/i.test(name)) continue;
+      if (Array.isArray(node.inputs[name])) continue;
       // An explicit Prompt Studio Input owns its connected value.
       if (additionalInputs.some(input => input.targetNodeId === nodeId && input.targetInputName === name)) continue;
       node.inputs[name] = Math.floor(Math.random() * 0x100000000);
@@ -8925,7 +8975,7 @@ async function queueGeneration({
   if (!replayExactGeneration) {
     const reroll = forceNewSeed || (!preserveSeed && generationMatchesLatestQueuedPrompt(chat?.id, mainPrompt, finalPrompt));
     if (alwaysNewSeed || (shouldRandomizeSeed && reroll)) {
-      randomizeSnapshotSeeds(context.snapshot, context.profile.additionalInputs);
+      randomizeSnapshotSeeds(context.snapshot, generationInputs(context.profile));
     }
   }
   const queuedGenerationSnapshot = normalizeGenerationSnapshot(structuredClone(context.snapshot));

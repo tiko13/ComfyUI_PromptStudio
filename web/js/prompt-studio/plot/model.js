@@ -1,5 +1,4 @@
-import { samplerSupportsField } from "../generation/sampling.js";
-import {validateMossRecipe} from "../generation/moss-recipe.js";
+import { isStudioSampler, samplerSupportsField } from "../generation/sampling.js";
 import {normalizeSpatialSnapshot} from "../generation/spatial-inputs.js";
 import {effectiveSecondaryInstructions} from "../chat/intent-provenance.js";
 import {
@@ -32,6 +31,7 @@ export const PLOT_AXIS_TYPES = Object.freeze([
   { id: "lora", label: "LoRA", kind: "catalog" },
   { id: "lora_strength", label: "LoRA strength", kind: "number", min: -100, max: 100, step: 0.05 },
   { id: "seed", label: "Seed", kind: "integer", min: 0, max: Number.MAX_SAFE_INTEGER, step: 1 },
+  { id: "workflow_input", label: "Workflow Input", kind: "input" },
   { id: "sampler", label: "Sampler", kind: "sampler" },
   { id: "scheduler", label: "Scheduler", kind: "scheduler" },
   { id: "steps", label: "Steps", kind: "integer", min: 1, max: 10000, step: 1 },
@@ -56,9 +56,64 @@ export function isLlmPlotAxisType(type) {
   return plotAxisType(type).scope === "llm";
 }
 
+function plotFieldAvailable(profile, nodeId, field) {
+  const value = profile?.snapshot?.output?.[nodeId]?.inputs?.[field];
+  return ["number", "string", "boolean"].includes(typeof value)
+    && !profile.additionalInputs?.some(input => input.targetNodeId === nodeId
+      && input.targetInputName === field && input.visibility === "Generation only");
+}
+
+function seedField(node) {
+  const type = node?.class_type;
+  if (type === "RandomNoise" || type === "KSamplerAdvanced") return "noise_seed";
+  if (type === "KSampler" || isStudioSampler(type)) return "seed";
+  return null;
+}
+
+function seedTargets(profile) {
+  const targets = [];
+  for (const [nodeId, node] of Object.entries(profile?.snapshot?.output || {})) {
+    const field = seedField(node);
+    if (!field || !plotFieldAvailable(profile, nodeId, field)) continue;
+    const sampler = profile.samplingNodes?.find(item => item.id === nodeId);
+    targets.push({
+      key: `sampling:${nodeId}:${field}`, nodeId,
+      label: sampler?.label || node._meta?.title || `${node.class_type} ${nodeId}`,
+      currentValue: node.inputs[field], bindings: [{nodeId, field, classType: node.class_type}],
+    });
+  }
+  if (targets.length > 1) {
+    const bindings = targets.flatMap(target => target.bindings);
+    targets.push({key: "seeds:all", nodeId: "", label: "All seed sources", bindings});
+  }
+  return targets;
+}
+
+export function validPlotInput(schema, value) {
+  switch (schema?.type) {
+    case "INT":
+    case "FLOAT":
+      return (schema.type === "INT" ? Number.isSafeInteger(value) : Number.isFinite(value))
+        && (schema.min == null || value >= schema.min) && (schema.max == null || value <= schema.max);
+    case "STRING": return typeof value === "string";
+    case "BOOLEAN": return typeof value === "boolean";
+    case "COMBO": return schema.options.includes(value);
+    default: return false;
+  }
+}
+
 export function plotAxisTargets(profile, type) {
   const requested = String(type || "");
   const axisType = plotAxisType(requested);
+  if (requested === "seed") return seedTargets(profile);
+  if (requested === "workflow_input") {
+    return (profile?.additionalInputs || []).filter(input =>
+      plotFieldAvailable(profile, input.targetNodeId, input.targetInputName)
+    ).map(({id, label, schema, targetNodeId: nodeId, targetInputName: field}) => ({
+      key: `input:${id}:${nodeId}:${field}`, nodeId, label, schema,
+      bindings: [{nodeId, field, classType: profile.snapshot.output[nodeId].class_type}],
+    }));
+  }
   if (axisType.scope === "llm") {
     return [{
       key: `llm:${axisType.controlKey}`,
@@ -86,7 +141,7 @@ export function plotAxisTargets(profile, type) {
   const field = requested === "sampler" ? "sampler_name" : requested;
   return (profile?.samplingNodes || []).filter(node => {
     const apiNode = profile?.snapshot?.output?.[node.id];
-    return !apiNode || samplerSupportsField(apiNode, field);
+    return !apiNode || (samplerSupportsField(apiNode, field) && plotFieldAvailable(profile, node.id, field));
   }).map((node) => ({
     key: `sampling:${node.id}:${field}`,
     nodeId: String(node.id),
@@ -109,18 +164,21 @@ export function normalizePlotValue(value) {
 export function normalizePlotAxis(axis, name, profile) {
   const type = plotAxisType(axis?.type).id;
   const targets = plotAxisTargets(profile, type);
-  const target = targets.find((entry) => entry.key === String(axis?.targetKey || "")) || targets[0] || null;
+  const match = targets.find((entry) => entry.key === String(axis?.targetKey || ""));
+  const target = match || targets[0] || null;
+  const reset = profile && axis?.targetKey && !match && ["seed", "workflow_input"].includes(type);
   return {
     id: String(axis?.id || globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`),
     name,
     type,
-    label: String(axis?.label || plotAxisType(type).label),
+    label: type === "workflow_input" && target ? target.label : String(axis?.label || plotAxisType(type).label),
+    ...(target?.bindings ? {bindings: target.bindings} : !profile && axis?.bindings ? {bindings: axis.bindings} : {}),
     // Chat drafts can render before the workflow catalog finishes loading.
     // Keep saved targets until a profile is available to validate them.
     targetKey: target?.key || (!profile ? String(axis?.targetKey || "") : ""),
     targetNodeId: target?.nodeId || (!profile ? String(axis?.targetNodeId || "") : ""),
     targetName: String(axis?.targetName || ""),
-    values: Array.isArray(axis?.values) ? axis.values.map(normalizePlotValue).filter(Boolean) : [],
+    values: !reset && Array.isArray(axis?.values) ? axis.values.map(normalizePlotValue).filter(Boolean) : [],
   };
 }
 
@@ -158,7 +216,7 @@ export function plotCellCount(axes) {
   return axes.reduce((total, axis) => total * Math.max(0, axis.values?.length || 0), 1);
 }
 
-export function validatePlotDraft(draft) {
+export function validatePlotDraft(draft, profile) {
   const axes = draft.axes.slice(0, draft.zEnabled ? 3 : 2);
   const errors = [];
   if (!String(draft.prompt || "").trim()) errors.push("Enter a base prompt.");
@@ -170,8 +228,18 @@ export function validatePlotDraft(draft) {
     }
     if (!axis.targetKey) errors.push(`${axis.name.toUpperCase()} has no compatible workflow target.`);
     if (!axis.values.length) errors.push(`${axis.name.toUpperCase()} needs at least one value.`);
-    if (axis.targetKey && targets.has(axis.targetKey)) errors.push("Two axes cannot control the same workflow field.");
-    targets.add(axis.targetKey);
+    const keys = axis.bindings?.map(({nodeId, field}) => `sampling:${nodeId}:${field}`) || [axis.targetKey];
+    if (keys.some(key => key && targets.has(key))) errors.push("Two axes cannot control the same workflow field.");
+    for (const key of keys) targets.add(key);
+    if (axis.type === "workflow_input" && profile) {
+      const target = plotAxisTargets(profile, axis.type).find(item => item.key === axis.targetKey);
+      if (!target || axis.values.some(entry => !validPlotInput(target.schema, entry.value))) {
+        errors.push(`Check the values for ${axis.label} against the workflow input.`);
+      }
+    }
+    if (axis.type === "seed" && axis.values.some(entry => !Number.isSafeInteger(entry.value) || entry.value < 0)) {
+      errors.push("Seeds must be non-negative safe integers.");
+    }
     if (axis.type === "lora_strength" && !axis.targetName && !pairedLoraAxis(axes, axis)) {
       errors.push(`${axis.name.toUpperCase()} LoRA strength needs a LoRA name or a LoRA axis on the same workflow target.`);
     }
@@ -195,8 +263,14 @@ function coordinatesFor(axes) {
 }
 
 export function buildPlotRun({ draft, profile, base, plotId, chatId }) {
-  const validation = validatePlotDraft(draft);
+  const validation = validatePlotDraft(draft, profile);
   if (!validation.valid) throw new Error(validation.errors.join(" "));
+  const axes = structuredClone(validation.axes);
+  for (const axis of axes) {
+    if (axis.type !== "workflow_input") continue;
+    const target = plotAxisTargets(profile, axis.type).find(item => item.key === axis.targetKey);
+    axis.inputSchema = structuredClone(target.schema);
+  }
   const createdAt = Date.now();
   const title = String(draft.title || "").trim()
     || `${draft.axes[0].label} × ${draft.axes[1].label}` + (draft.zEnabled ? ` × ${draft.axes[2].label}` : "");
@@ -204,7 +278,7 @@ export function buildPlotRun({ draft, profile, base, plotId, chatId }) {
     version: 1, revision: 0, id: plotId, chatId, title, status: "pending",
     action: draft.action, workflowProfileId: profile.id, workflowName: profile.name,
     llmEnabled: draft.llmEnabled === true,
-    createdAt, updatedAt: createdAt, axes: structuredClone(validation.axes), base: structuredClone(base),
+    createdAt, updatedAt: createdAt, axes, base: structuredClone(base),
     cells: coordinatesFor(validation.axes).map((coordinate, index) => ({
       id: `${plotId}-${index + 1}`, coordinate, status: "pending", promptId: "", images: [], error: "",
       mainPrompt: "", finalPrompt: "", attempts: 0, createdAt, updatedAt: createdAt,
@@ -276,6 +350,25 @@ export function snapshotForPlotCell(plot, cell) {
     const selected = selectedAxisValue(plot, cell, axisIndex);
     if (!selected) continue;
     if (isLlmPlotAxisType(axis.type)) continue;
+    if (axis.type === "seed" || axis.type === "workflow_input") {
+      const seed = axis.type === "seed";
+      if (seed ? !Number.isSafeInteger(selected.value) || selected.value < 0 : !validPlotInput(axis.inputSchema, selected.value)) {
+        throw new Error(`Invalid value for ${axis.label}.`);
+      }
+      // Older plots stored just a Studio sampler ID and always wrote "seed".
+      const bindings = axis.bindings || (seed ? [{nodeId: axis.targetNodeId, field: "seed"}] : []);
+      if (!bindings.length) throw new Error("Missing plot target.");
+      for (const {nodeId, field, classType} of bindings) {
+        const node = snapshot.output?.[nodeId];
+        if (!node || (classType && node.class_type !== classType)
+            || (seed && seedField(node) !== field)
+            || !["number", "string", "boolean"].includes(typeof node.inputs?.[field])) {
+          throw new Error(`${axis.name.toUpperCase()} target is missing, linked or incompatible with the stored workflow.`);
+        }
+        node.inputs[field] = selected.value;
+      }
+      continue;
+    }
     const node = snapshot.output?.[String(axis.targetNodeId)];
     if (!node) throw new Error(`${axis.name.toUpperCase()} target node is missing from the stored workflow.`);
     if (axis.type === "model") {
@@ -308,13 +401,13 @@ export function snapshotForPlotCell(plot, cell) {
     } else {
       if (!samplerSupportsField(node, axis.type)) throw new Error("Sampling plot target is incompatible; Qwen Turbo only supports seed overrides.");
       const field = axis.type === "sampler" ? "sampler_name" : axis.type;
-      node.inputs[field] = ["seed", "steps"].includes(axis.type)
+      if (Array.isArray(node.inputs[field])) throw new Error("Cannot replace a linked sampler input.");
+      node.inputs[field] = axis.type === "steps"
         ? Math.trunc(Number(selected.value))
         : ["cfg", "denoise"].includes(axis.type) ? Number(selected.value) : String(selected.value);
     }
   }
   normalizeSpatialSnapshot(snapshot);
-  validateMossRecipe(snapshot, {snapshot, promptNodeId:plot.base.promptNodeId, resultNodeIds:plot.base.resultNodeIds});
   return snapshot;
 }
 
