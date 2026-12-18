@@ -21,6 +21,8 @@ try {
   const button = name => dialog.getByRole('button', {name, exact: true});
   const canvas = dialog.locator('.ps-spatial-canvas');
   const boxes = dialog.locator('.ps-spatial-box');
+  // The dialog opens synchronously, but its stylesheet loads on first use.
+  await page.waitForFunction(() => !!document.querySelector('link[data-spatial-editor]')?.sheet);
   assert.ok((await dialog.boundingBox()).width > 1800, 'Editor uses the wide display');
   await button('Add character').click();
   const description = dialog.getByLabel('Description', {exact: true});
