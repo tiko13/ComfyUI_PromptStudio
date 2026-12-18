@@ -208,6 +208,20 @@ class SetupService:
                     continue
                 if matched and path.stat().st_size != matched["size"]:
                     matched = None  # Compatible user variant, not the published asset.
+            elif requirement["id"] == "textfusion":
+                # A newer adapter may occupy the published name. Only reuse
+                # copies of the pinned recipe, including renamed backups.
+                asset = assets[0]
+                if path.suffix.lower() != ".safetensors" or path.stat().st_size != asset["size"]:
+                    if matched:
+                        rejected.append({"name": name, "reason": "File size differs from the published asset"})
+                    continue
+                if not verified_file(path, asset["size"], asset["sha256"]):
+                    if matched:
+                        rejected.append({"name": name, "reason": "Checksum differs from the published asset"})
+                    continue
+                matched = asset
+                evidence = "Verified TextFusion SHA-256 checksum"
             elif matched and path.stat().st_size == matched["size"]:
                 evidence = "Expected model name and size; checksum will be verified during setup"
             else:
@@ -216,7 +230,12 @@ class SetupService:
                 continue
             candidates.append({"name": name, "path": str(path), "asset_id": matched["id"] if matched else None,
                                "evidence": evidence, "size": path.stat().st_size})
-        candidates.sort(key=lambda c: (c["asset_id"] != requirement["default_asset"], key(c["name"])))
+        if requirement["id"] == "textfusion":
+            preferred = {key(v).split("/")[-1] for v in [assets[0]["relative_path"], *assets[0].get("aliases", [])]}
+            candidates.sort(key=lambda c: (key(c["name"]) != key(assets[0]["relative_path"]),
+                                           key(c["name"]).split("/")[-1] not in preferred, key(c["name"])))
+        else:
+            candidates.sort(key=lambda c: (c["asset_id"] != requirement["default_asset"], key(c["name"])))
         return candidates, rejected
 
     def plan(self, user_root, request=None):

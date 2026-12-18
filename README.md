@@ -402,6 +402,10 @@ differs, setup installs a separate numbered Setup copy and reuses that copy on
 subsequent runs. ComfyUI Manager installs missing third-party node packs using
 its existing security policy; these installs require a ComfyUI restart.
 
+**Krea2** uses Turbo FP8, Qwen3-VL 4B (BF16 by default), Qwen Image VAE and
+the TextFusion LoRA. Setup recognizes renamed TextFusion files by SHA-256
+and keeps the registered filename in the installed graph.
+
 Qwen Image 2.1 includes Create, Edit, RGBA, RGBA Edit and Background Removal,
 each in 25-step, 40-step and Turbo v0.3 six-step variants. They share the diffusion
 model, Qwen3-VL 8B encoder and native Qwen 2.1 VAE; only Turbo variants need

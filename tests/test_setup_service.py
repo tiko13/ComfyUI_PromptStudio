@@ -176,6 +176,40 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(plan["node_packs"], [])
         self.assertTrue(all(row["used_by"] == ["Create"] for row in plan["requirements"]))
 
+    def test_textfusion_reuses_only_verified_copies_under_registered_names(self):
+        self.add_assets()
+        asset = self.service.assets["krea2_textfusion_refusal_reduction"]
+        asset["sha256"] = hashlib.sha256(b"adapter").hexdigest()
+        canonical = asset["relative_path"]
+        for alternate in ("shared/renamed.safetensors", "shared\\renamed.safetensors"):
+            with self.subTest(alternate=alternate):
+                self.paths.add("loras", canonical, b"changed")
+                self.paths.add("loras", alternate, b"invalid")
+                request = {"packs": ["create", "upscale"]}
+                row = self.row(self.service.plan(self.user, request), "textfusion")
+                self.assertEqual(row["candidates"], [])
+                self.assertEqual(row["status"], "blocked")
+                self.paths.add("loras", alternate, b"adapter")
+                self.paths.add("loras", canonical, b"another version")
+                row = self.row(self.service.plan(self.user, request), "textfusion")
+                self.assertEqual(row["choice"], alternate)
+                self.assertEqual(row["download_bytes"], 0)
+                with mock.patch.object(SETUP, "acquire_asset", side_effect=AssertionError("Unexpected download")):
+                    self.service.start(self.user, request)
+                    job = self.wait_job()
+                self.assertEqual(job["status"], "awaiting_validation", job.get("error"))
+                for installed in job["workflows"]:
+                    flow = json.loads((self.user / "workflows" / installed["path"]).read_text(encoding="utf-8"))
+                    node = next(n for n in SETUP.workflow_nodes(flow)
+                                if n.get("properties", {}).get("promptstudio_asset") == "textfusion")
+                    self.assertEqual(node["widgets_values"][0], alternate)
+                    self.assertEqual(node["widgets_values_named"]["lora_name"], alternate)
+                self.service.finish(self.user, job["id"], [
+                    {"path": w["path"], "role": w["role"], "error": ""} for w in job["workflows"]])
+                self.paths.add("loras", canonical, b"adapter")
+                self.assertEqual(self.row(self.service.plan(self.user, request), "textfusion")["choice"], canonical)
+                self.paths.files.pop(("loras", alternate))
+
     def test_unknown_choices_and_arbitrary_paths_are_rejected(self):
         for payload in [{"packs": ["../oops"]}, {"choices": {"encoder": "../file"}}, {"choices": {"encoder": "__download__:unknown"}}]:
             with self.assertRaises(ValueError): self.service.plan(self.user, payload)
