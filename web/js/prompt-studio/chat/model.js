@@ -2,7 +2,7 @@ import { normalizeSpatialStore } from "../generation/spatial-inputs.js";
 import { normalizeChoiceStages } from "../generation/intermediate-choice.js";
 import { normalizeReferenceGrounding, normalizeReferenceClarification } from "../generation/reference-grounding.js";
 import { normalizeWorkflowReferences, normalizeReferenceState } from "../generation/reference-inputs.js";
-import { normalizeQwenReferences } from "../generation/qwen-references.js";
+import { editableReferences, normalizeQwenReferences } from "../generation/qwen-references.js";
 import {
   AMPLIFY_TYPE,
   RENDER_CONTROL_SETTINGS,
@@ -542,7 +542,7 @@ function normalizeChat(chat) {
     autoAdvanceGenerationId: String(chat?.autoAdvanceGenerationId || ""),
     editReferenceImage: normalizeImageReference(chat?.editReferenceImage),
     workflowReferences: normalizeWorkflowReferences(chat?.workflowReferences),
-    qwenEditReferences: normalizeQwenReferences(chat?.qwenEditReferences),
+    qwenEditReferences: editableReferences(chat?.qwenEditReferences),
     spatialInputs: normalizeSpatialStore(chat?.spatialInputs),
     referenceClarification: normalizeReferenceClarification(chat?.referenceClarification),
     lastGeneration: lastGeneration

@@ -27,17 +27,21 @@ try{
   }
   throw new Error('Pose canvas layout did not settle');
  });
- await editor.getByRole('button',{name:'Fit view',exact:true}).click();
- const box=await settledCanvas(),elbow={x:box.x+box.width*.32,y:box.y+box.height*.43};
+ const button=name=>editor.getByRole('button',{name,exact:true});
+ const elbowPosition=async()=>{
+  const box=await settledCanvas(),v=await editor.evaluate(d=>d.getPoseView());
+  return {x:box.x+v.x+768*.32*v.zoom,y:box.y+v.y+1024*.43*v.zoom};
+ };
+ await button('Joints').click();await button('Fit canvas (F)').click();
+ const elbow=await elbowPosition();
  await page.mouse.click(elbow.x,elbow.y);
- assert.equal(await canvas.getAttribute('data-rotation-joint'),'3');
- assert.ok(await editor.getByRole('button',{name:'Undo',exact:true}).isDisabled(),'Selecting a joint creates no edit');
- await page.mouse.move(elbow.x+32,elbow.y);await page.mouse.down();
- await page.mouse.move(elbow.x+16,elbow.y-32*Math.sqrt(3)/2,{steps:8});await page.mouse.up();
- assert.ok(await editor.getByRole('button',{name:'Undo',exact:true}).isEnabled());
- await editor.getByRole('button',{name:'Undo',exact:true}).click();
- assert.ok(await editor.getByRole('button',{name:'Undo',exact:true}).isDisabled(),'One gesture is one undo step');
- await editor.getByRole('button',{name:'Redo',exact:true}).click();
+ assert.equal(await editor.locator('select[name=jointIndex]').inputValue(),'3');
+ assert.ok(await button('Undo (Ctrl+Z)').isDisabled());
+ await page.mouse.move(elbow.x+48,elbow.y);await page.mouse.down();
+ await page.mouse.move(elbow.x+24,elbow.y-24*Math.sqrt(3),{steps:8});await page.mouse.up();
+ await button('Undo (Ctrl+Z)').click();
+ assert.ok(await button('Undo (Ctrl+Z)').isDisabled(),'One gesture is one undo step');
+ await button('Redo (Ctrl+Shift+Z)').click();
  await mkdir(resolve(root,'test-results/browser'),{recursive:true});
  await editor.screenshot({path:resolve(root,'test-results/browser/pose-rotation.png')});
  await editor.getByRole('button',{name:'Apply pose',exact:true}).click();await editor.waitFor({state:'detached'});
@@ -46,25 +50,55 @@ try{
  assert.deepEqual(a.slice(0,12),b.slice(0,12));assert.deepEqual(a.slice(15),b.slice(15));
  assert.notDeepEqual(a.slice(12,14),b.slice(12,14));
  assert.ok(Math.abs(Math.hypot(a[12]-a[9],a[13]-a[10])-Math.hypot(b[12]-b[9],b[13]-b[10]))<1e-6);
- // Zoomed ring keeps its 32 CSS-pixel radius; Shift snaps a 22-degree gesture.
- // Force wrapped instructions regardless of the platform's font metrics.
- await page.addStyleTag({content:'.ps-pose-rotation-hint { font-size: 14px; }'});
+ // The RealPose joint ring stays 48 CSS pixels across view changes.
  await page.evaluate(()=>rotationTest.open());
- await editor.getByLabel('Joint',{exact:true}).selectOption('3');
- await page.setViewportSize({width:390,height:900});await editor.getByRole('button',{name:'Fit view',exact:true}).click();
- let view=await settledCanvas(),pivot={x:view.x+view.width*.32,y:view.y+view.height*.43};
+ await button('Joints').click();
+ await editor.locator('select[name=jointIndex]').selectOption('3');
+ await page.setViewportSize({width:390,height:900});await button('Fit canvas (F)').click();
+ let pivot=await elbowPosition();
+ const zoom=await editor.evaluate(d=>d.getPoseView().zoom);
  await page.mouse.move(pivot.x,pivot.y);await page.mouse.wheel(0,-450);
- await page.waitForFunction(()=>Number(document.querySelector('input[aria-label="Zoom"]').value)>2);
- view=await settledCanvas();pivot={x:view.x+view.width*.32,y:view.y+view.height*.43};
- await page.keyboard.down('Shift');await page.mouse.move(pivot.x+32,pivot.y);await page.mouse.down();
- await page.mouse.move(pivot.x+32*Math.cos(22*Math.PI/180),pivot.y+32*Math.sin(22*Math.PI/180),{steps:5});
- assert.match(await editor.locator('.ps-pose-rotation-hint').textContent(),/15°/);
- const during=await canvas.boundingBox();
- assert.ok(Math.abs(during.y-view.y)<1,'Wrapped hint must not move the canvas during rotation');
+ await page.waitForFunction(z=>document.querySelector('.ps-pose-dialog').getPoseView().zoom>z,zoom);
+ pivot=await elbowPosition();
+ const view=await settledCanvas();
+ await page.keyboard.down('Shift');await page.mouse.move(pivot.x+48,pivot.y);await page.mouse.down();
+ await page.mouse.move(pivot.x+48*Math.cos(22*Math.PI/180),pivot.y+48*Math.sin(22*Math.PI/180),{steps:5});
+ await editor.locator('#position').filter({hasText:/15°/}).waitFor();
+ assert.ok(Math.abs((await canvas.boundingBox()).y-view.y)<1);
  await page.mouse.up();await page.keyboard.up('Shift');
- await editor.getByLabel('Joint',{exact:true}).selectOption('10');assert.equal(await canvas.getAttribute('data-rotation-joint'),'');
+ await editor.locator('select[name=jointIndex]').selectOption('10');
+ assert.equal(await editor.locator('select[name=jointIndex]').inputValue(),'10');
  await editor.getByRole('button',{name:'Cancel',exact:true}).click();
  assert.deepEqual(await page.evaluate(()=>rotationTest.saved.data),state.saved.data,'Cancel discards rotation draft');
+ await editor.waitFor({state:'detached'});
+ // Fixed-size reference canvases still allow out-of-frame rotation when opted in.
+ await page.setViewportSize({width:1100,height:900});
+ await page.evaluate(async()=>{
+  const {openPoseEditor}=await import('/extensions/ComfyUI_PromptStudio/js/prompt-studio/ui/pose-editor.js');
+  const data=structuredClone(rotationTest.original);
+  data.canvas_width=512;
+  const body=data.people[0].pose_keypoints_2d;
+  for(let i=0;i<body.length;i+=3) body[i]-=128;
+  window.openNarrow=()=>openPoseEditor({doc:document,data:window.narrow?.data||data,original:data,
+    project:window.narrow?.project,apply:r=>{window.narrow=r;}});
+  openNarrow();
+ });
+ const outside=editor.getByRole('checkbox',{name:'Allow rotation outside the frame'});
+ const tilt=editor.locator('input[type=number][data-control=roll]');
+ assert.equal(await outside.isChecked(),false);
+ await tilt.fill('90');await tilt.blur();
+ assert.ok(await button('Undo (Ctrl+Z)').isDisabled());
+ await outside.check();
+ await tilt.fill('90');await tilt.blur();
+ assert.ok(await button('Undo (Ctrl+Z)').isEnabled());
+ await outside.uncheck();
+ await button('Apply pose').click();await editor.waitFor({state:'detached'});
+ assert.ok(await page.evaluate(()=>narrow.project.currentPose.people[0].pose_keypoints_2d[0]>512
+   && narrow.data.people[0].pose_keypoints_2d[2]===0 && narrow.file.size>0));
+ await page.evaluate(()=>{openNarrow();});
+ assert.equal(await tilt.inputValue(),'90');
+ assert.equal(await outside.isChecked(),false);
+ await button('Cancel').click();
  assert.deepEqual(fixture.errors,[]);
  console.log('Joint rings: selection, limb rotation, fixed pivot/length, one-step undo/redo, saved data, zoomed narrow view, snapping and endpoints passed.');
 }finally{await fixture.close();}

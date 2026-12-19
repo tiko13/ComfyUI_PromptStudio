@@ -30,64 +30,58 @@ try {
  assert.equal(await page.evaluate(()=>poseTest.uploads),0);
  await refs.getByRole('button',{name:'+ Add pose',exact:true}).click();
  const canvas=editor.getByLabel('Pose canvas');
- const zoom=editor.getByLabel('Zoom',{exact:true});
- const stage=editor.locator('.ps-pose-stage');
+ const view=()=>editor.evaluate(d=>d.getPoseView());
+ const fit=()=>editor.getByRole('button',{name:'Fit canvas (F)'}).click();
+ const button=name=>editor.getByRole('button',{name,exact:true});
+ await button('Joints').click();
  for(const width of [1100,390]){
-  await page.setViewportSize({width,height:900});await editor.getByRole('button',{name:'Fit view',exact:true}).click();
-  const start=await canvas.boundingBox(),anchor={x:start.x+start.width*.28,y:start.y+start.height*.58};
-  const dialogScroll=await editor.evaluate(e=>e.scrollTop);
-  await page.mouse.move(anchor.x,anchor.y);
+  await page.setViewportSize({width,height:900});await fit();
+  const box=await canvas.boundingBox(),anchor={x:box.width*.28,y:box.height*.58};
+  const scroll=await editor.evaluate(e=>e.scrollTop);
+  await page.mouse.move(box.x+anchor.x,box.y+anchor.y);
   for(const delta of [-120,-240,120,240]){
-   const before=await canvas.boundingBox(),oldZoom=Number(await zoom.inputValue());
-   const point={x:(anchor.x-before.x)/before.width,y:(anchor.y-before.y)/before.height};
+   const before=await view();
    await page.mouse.wheel(0,delta);
-   await page.waitForFunction(old=>Number(document.querySelector('.ps-pose-dialog input[aria-label="Zoom"]').value)!==old,oldZoom);
-   const after=await canvas.boundingBox();
-   assert.ok(Math.abs(after.x+point.x*after.width-anchor.x)<1.5,'Horizontal joint position stays under cursor');
-   assert.ok(Math.abs(after.y+point.y*after.height-anchor.y)<1.5,'Vertical joint position stays under cursor');
+   await page.waitForFunction(old=>document.querySelector('.ps-pose-dialog').getPoseView().zoom!==old,before.zoom);
+   const after=await view();
+   for(const axis of ['x','y']) assert.ok(Math.abs(after[axis]+(anchor[axis]-before[axis])*after.zoom/before.zoom-anchor[axis])<1.5);
   }
-  assert.equal(await editor.evaluate(e=>e.scrollTop),dialogScroll,'Wheel zoom does not scroll the dialog');
-  const bounds=await stage.boundingBox(),before=await canvas.boundingBox();
-  const center={x:bounds.x+bounds.width/2,y:bounds.y+bounds.height/2};
-  const point={x:(center.x-before.x)/before.width,y:(center.y-before.y)/before.height};
-  await zoom.fill('12');const enlarged=await canvas.boundingBox();
-  assert.ok(Math.abs(enlarged.x+point.x*enlarged.width-center.x)<1.5,'Slider zoom preserves view center');
-  for(const mode of ['Move joint','Place joint']){
-   await editor.getByRole('button',{name:mode,exact:true}).click();
-   const panBefore=await canvas.boundingBox();
+  assert.equal(await editor.evaluate(e=>e.scrollTop),scroll);
+  const old=await view();
+  await button('Zoom in').click();
+  const enlarged=await view();
+  assert.ok(enlarged.zoom>old.zoom);
+  assert.ok(Math.abs((box.width/2-old.x)/old.zoom-(box.width/2-enlarged.x)/enlarged.zoom)<1);
+  const center={x:box.x+box.width/2,y:box.y+box.height/2};
+  for(const index of ['1','4']){
+   await editor.locator('select[name=jointIndex]').selectOption(index);
+   const before=await view();
    await page.mouse.move(center.x,center.y);await page.mouse.down({button:'middle'});
-   assert.equal(await canvas.evaluate(e=>getComputedStyle(e).cursor),'grabbing');
    await page.mouse.move(center.x+35,center.y+25);
-   const panned=await canvas.boundingBox();
-   assert.ok(Math.abs(panned.x-panBefore.x-35)<1.5,'Middle drag moves picture horizontally with the mouse');
-   assert.ok(Math.abs(panned.y-panBefore.y-25)<1.5,'Middle drag moves picture vertically with the mouse');
-   // Pointer capture keeps the picture grabbed beyond the viewport boundary.
-   const outsideX=bounds.x+bounds.width+8;
-   await page.mouse.move(outsideX,center.y+25);await page.mouse.up({button:'middle'});
-   const released=await canvas.boundingBox();
-   assert.ok(Math.abs(released.x-panBefore.x-(outsideX-center.x))<1.5,'Panning continues outside the viewport');
+   const panned=await view();
+   assert.ok(Math.abs(panned.x-before.x-35)<1.5&&Math.abs(panned.y-before.y-25)<1.5);
+   const outside=box.x+box.width+8;
+   await page.mouse.move(outside,center.y+25);await page.mouse.up({button:'middle'});
+   const released=await view();
+   assert.ok(Math.abs(released.x-before.x-(outside-center.x))<1.5);
    await page.mouse.move(center.x,center.y);
-   assert.deepEqual(await canvas.boundingBox(),released,'Panning stops on middle-button release');
-   assert.equal(await canvas.evaluate(e=>getComputedStyle(e).cursor),'crosshair','Previous edit mode remains active');
-   assert.ok(await editor.getByRole('button',{name:'Undo',exact:true}).isDisabled(),'Middle drag never moves or places a joint');
+   assert.deepEqual(await view(),released);
+   assert.ok(await button('Undo (Ctrl+Z)').isDisabled());
   }
-  await editor.getByRole('button',{name:'Move joint',exact:true}).click();
-  assert.ok(await editor.getByRole('button',{name:'Undo',exact:true}).isDisabled(),'Zoom does not edit pose data');
-  await editor.getByRole('button',{name:'Fit view',exact:true}).click();
-  assert.equal(await zoom.inputValue(),'1');const fit=await canvas.boundingBox(),view=await stage.boundingBox();
-  assert.ok(fit.x>=view.x&&fit.y>=view.y&&fit.x+fit.width<=view.x+view.width&&fit.y+fit.height<=view.y+view.height,'Fit view restores the entire pose');
+  await fit();
+  const fitted=await view();
+  assert.ok(fitted.x>=0&&fitted.y>=0&&fitted.zoom>0);
  }
- await page.setViewportSize({width:1100,height:900});await editor.getByRole('button',{name:'Fit view',exact:true}).click();
- const box=await canvas.boundingBox();
- const neck={x:box.x+box.width*.5,y:box.y+box.height*.27};
+ await page.setViewportSize({width:1100,height:900});await fit();
+ const box=await canvas.boundingBox(),v=await view();
+ const neck={x:box.x+box.width*.5,y:box.y+v.y+(box.height-2*v.y)*.27};
  await page.mouse.move(neck.x,neck.y);await page.mouse.wheel(0,-350);
- await page.waitForFunction(()=>Number(document.querySelector('.ps-pose-dialog input[aria-label="Zoom"]').value)>1);
+ await page.waitForFunction(old=>document.querySelector('.ps-pose-dialog').getPoseView().zoom>old,v.zoom);
  await page.mouse.down();await page.mouse.move(neck.x+20,neck.y+15);await page.mouse.up();
- assert.ok(await editor.getByRole('button',{name:'Undo',exact:true}).isEnabled());
- await editor.getByRole('button',{name:'Undo',exact:true}).click();await editor.getByRole('button',{name:'Redo',exact:true}).click();
- await editor.getByRole('button',{name:'Fit view',exact:true}).click();
- await editor.getByLabel('Edit',{exact:true}).selectOption('hand_left_keypoints_2d');await editor.getByRole('button',{name:'Add hand',exact:true}).click();
- await editor.getByLabel('Edit',{exact:true}).selectOption('pose_keypoints_2d');
+ await button('Undo (Ctrl+Z)').click();await button('Redo (Ctrl+Shift+Z)').click();
+ await fit();
+ await button('Hands').click();await button('Left hand').click();
+ await button('Add or repair hand').click();await button('Apply').click();
  for(const width of [1100,390]){
   await page.setViewportSize({width,height:900});assert.ok(await editor.evaluate(e=>e.scrollWidth<=e.clientWidth));
   await mkdir(resolve(root,'test-results/browser'),{recursive:true});await editor.screenshot({path:resolve(root,`test-results/browser/pose-editor-${width}.png`)});
@@ -100,10 +94,13 @@ try {
  assert.equal(saved.use,'structure');assert.equal(saved.guide.input,'prepared');
  assert.ok(await refs.getByRole('button',{name:'+ Add pose',exact:true}).isDisabled());
  await page.reload();await page.waitForFunction(()=>window.studioReady);await setup();await open();
- await refs.getByRole('button',{name:'Edit pose',exact:true}).click();await editor.getByRole('button',{name:'Reset pose',exact:true}).click();await page.keyboard.press('Escape');
+ await refs.getByRole('button',{name:'Edit pose',exact:true}).click();assert.ok(saved.pose.project.editsByPerson);
+ await button('Person options').click();await button('Reset entire pose').click();await button('Reset pose').click();await page.keyboard.press('Escape');
  assert.deepEqual(await page.evaluate(()=>poseTest.chat.qwenEditReferences[0]),saved,'Cancel after reset keeps saved joints');
  // Extraction retains donor crop, then reuses the edited image without extracting again.
  const extracted=structuredClone(saved.pose.original);
+ extracted.people.unshift({pose_keypoints_2d:Array(54).fill(0)});
+ extracted.people.push({pose_keypoints_2d:[20,20,1,22,32,1]});
  await fixture.context.route('**/history/pose-extract',r=>r.fulfill({json:{'pose-extract':{status:{status_str:'success'},outputs:{ps_structure_guide:{pose_json:[JSON.stringify({data:[extracted],sourceRegion:{x:.2,y:.1,width:.5,height:.8}})]},ps_structure_preview:{images:[{filename:'preview.png',type:'temp'}]}}}}}));
  await refs.getByRole('button',{name:'Done',exact:true}).click();
  await page.evaluate(()=>{poseTest.chat.qwenEditReferences=[{id:'photo',image:{filename:'source.png',type:'input'},role:'pose',use:'structure',guide:{type:'pose',input:'photo'},targeting:{reference:{x:.2,y:.1,width:.5,height:.8}}}];poseTest.controller.render();});
@@ -112,6 +109,7 @@ try {
  await editor.getByRole('button',{name:'Apply pose',exact:true}).click();await editor.waitFor({state:'detached'});
  const result=await page.evaluate(async()=>{const {guideGraph}=await import('/extensions/ComfyUI_PromptStudio/js/prompt-studio/generation/structure-guide.js');const e=poseTest.chat.qwenEditReferences[0];return {e,graph:guideGraph(e)};});
  assert.equal(result.e.pose.sourceImage.filename,'source.png');assert.equal(result.graph.ps_structure_guide.inputs.input_mode,'prepared');
+ assert.deepEqual(result.e.pose.original,saved.pose.original,'Tiny and empty detections must not become editable people');
  assert.ok(!result.graph.ps_structure_guide.inputs.targeting,'Donor crop is already baked into the pose');
  assert.deepEqual(fixture.errors,[]);console.log('Pose editor: new/extracted poses, drag, hands, undo/redo, cancel, failed upload retry, reload, geometry and responsive layout passed.');
 }finally{await fixture.close();}

@@ -1,7 +1,7 @@
 import { normalizeImageReference } from "../chat/image-reference.js";
 import { supportsEditReference } from "../generation/edit-reference.js";
 import { referenceInputDescriptors, workflowReferenceValues } from "../generation/reference-inputs.js";
-import { qwenReferenceAdapter, normalizeQwenReferences, REFERENCE_ROLES } from "../generation/qwen-references.js";
+import { qwenReferenceAdapter, editableReferences as normalizeQwenReferences, REFERENCE_ROLES } from "../generation/qwen-references.js";
 import { structureAdapter, isStructureReference } from "../generation/structure-guide.js";
 import { structureControls } from "./structure-controls.js";
 import { poseInpaintAdapter } from "../generation/workflow-capabilities.js";
@@ -144,7 +144,7 @@ export function createEditReferenceController({panel, tile: suppliedTile, active
       data = defaultPose(Math.round(ratio >= 1 ? 1024 : 1024*ratio), Math.round(ratio >= 1 ? 1024/ratio : 1024)); original = data;
     }
     if (!valid()) return;
-    openPoseEditor({doc, data, original, sourceImage: source, sourceRegion: region, imageUrl, valid, signal: abort,
+    openPoseEditor({doc, data, original, project:entry?.pose?.project, fetchApi, sourceImage: source, sourceRegion: region, imageUrl, valid, signal: abort,
       apply: async ({file, ...pose}) => {
         if (!valid()) throw Error("The reference changed. Close the editor and reopen it.");
         const image = normalizeImageReference(await upload(file));

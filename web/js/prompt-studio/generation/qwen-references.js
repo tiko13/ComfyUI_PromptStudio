@@ -13,14 +13,18 @@ export function canReuseQwenPosePrompt(saved, references) {
 export const QWEN_CREATE_REFERENCE_LIMIT = 10;
 export const REFERENCE_ROLES = Object.freeze(DEFAULT_REFERENCE_ROLES);
 
-export function normalizeQwenReferences(value) {
+// Generation callers use the flat guide only. Preserve editable rigs in the private chat.
+export const editableReferences = value => normalizeQwenReferences(value, true);
+
+export function normalizeQwenReferences(value, editing = false) {
   if (!Array.isArray(value)) return [];
   return value.map((entry, index) => ({id: String(entry?.id || `reference-${index}`),
     image: normalizeImageReference(entry?.image), role: /^[a-z][a-z0-9_]{0,63}$/.test(entry?.role) ? entry.role : "custom",
     instruction: String(entry?.instruction || "").slice(0, 4000),
     ...(entry?.semanticTurn === true ? {semanticTurn: true} : {}),
     ...(entry?.analysis === "deep" ? {analysis: "deep"} : {}),
-    ...(normalizePoseReference(entry?.pose) ? {pose: normalizePoseReference(entry.pose)} : {}),
+    ...(normalizePoseReference(entry?.pose) ? {pose: {...normalizePoseReference(entry.pose),
+      ...(editing === true && entry.pose.project?.schemaVersion === 1 ? {project:entry.pose.project} : {})}} : {}),
     ...(normalizeEditMask(entry?.editMask) ? {editMask: normalizeEditMask(entry.editMask)} : {}),
     ...(normalizeTargeting(entry?.targeting) ? {targeting: normalizeTargeting(entry.targeting)} : {}),
     ...(isStructureReference(entry) || entry?.guide ? {use: isStructureReference(entry) ? entry.use : "reference", guide: normalizeGuide(entry.guide)} : {})})).filter(entry => entry.image);
