@@ -225,8 +225,8 @@ export function createSetupWizard({ panel, api, buildWorkflow, refreshWorkflows,
     if (plan.available_addons?.length) {
       selections.addons ||= [];
       const group = el("fieldset", "promptstudio-setup-family");
-      group.append(el("legend", "", "Optional · Structure guides (ControlNet)"));
-      group.append(el("p", "", "Add to existing Qwen workflows. Edges and prepared guides need no extra extractor."));
+      group.append(el("legend", "", "Optional · Scene and reference tools"));
+      group.append(el("p", "", "Choose MOSS pose control or Qwen ControlNet for your workflow. Add pose extraction to work from photos."));
       const grid = el("div", "promptstudio-setup-pack-grid");
       for (const addon of plan.available_addons) {
         const label = el("label"), input = el("input"); input.type = "checkbox";

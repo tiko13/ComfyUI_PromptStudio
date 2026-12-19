@@ -298,5 +298,18 @@
     "sha256": "173c30d319b18d7dfda78e53883a8953d747696a5ad17dae06d389891c0c5628",
     "url": "https://huggingface.co/lvladikov/MOSS-SFT-Distill-4step-LoRA/resolve/a4d7d0e0fdb301ff373ef5db0dc3a51294d6a18c/moss_sft_4step_rank_64_lora_comfyui.safetensors?download=true",
     "source_url": "https://huggingface.co/lvladikov/MOSS-SFT-Distill-4step-LoRA"
+  },
+  {
+    "id": "moss_pose",
+    "name": "MOSS pose control",
+    "category": "loras",
+    "relative_path": "MOSS-Required/moss_image_sft_pose_control_lora.safetensors",
+    "aliases": [
+      "moss_image_sft_pose_control_lora.safetensors"
+    ],
+    "size": 290254336,
+    "sha256": "2063c9bff0563d256cadf4bd02c185a2622aa2746ca60e1fc2daa40457d9c732",
+    "url": "https://huggingface.co/thedeoxen/MOSS-Image-pose-control-lora/resolve/95021788ef0c22f0baa64c0a95d7c17a3b7c1d0a/moss_image_sft_pose_control_lora.safetensors?download=true",
+    "source_url": "https://huggingface.co/thedeoxen/MOSS-Image-pose-control-lora"
   }
 ]

@@ -647,6 +647,12 @@
         "index": 0,
         "asset": "moss_4step"
       }
+    },
+    {
+      "id": "moss_pose",
+      "name": "MOSS pose control",
+      "category": "loras",
+      "default_asset": "moss_pose"
     }
   ],
   "node_packs": [
@@ -714,6 +720,10 @@
     {
       "name": "darask0/MOSS-Image-color-depth-control model card and terms",
       "url": "https://huggingface.co/darask0/MOSS-Image-color-depth-control"
+    },
+    {
+      "name": "MOSS SFT pose control LoRA · Apache 2.0",
+      "url": "https://huggingface.co/thedeoxen/MOSS-Image-pose-control-lora"
     }
   ],
   "addons": [
@@ -779,6 +789,20 @@
       ],
       "classes": [
         "LineArtPreprocessor"
+      ]
+    },
+    {
+      "id": "moss_pose",
+      "name": "MOSS pose control",
+      "description": "Optional OpenPose control for MOSS SFT. Add pose extraction for photographs.",
+      "requirements": [
+        "moss_pose"
+      ],
+      "nodes": [],
+      "classes": [
+        "PS_ApplyMOSSPose",
+        "TextEncodeMOSSImageEdit",
+        "LoraLoaderModelOnly"
       ]
     }
   ]

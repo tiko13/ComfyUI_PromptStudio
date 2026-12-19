@@ -1,6 +1,6 @@
 {
-  "last_node_id": 53,
-  "last_link_id": 61,
+  "last_node_id": 58,
+  "last_link_id": 74,
   "nodes": [
     {
       "id": 2,
@@ -56,7 +56,8 @@
           "type": "CLIP",
           "links": [
             32,
-            34
+            34,
+            71
           ]
         }
       ],
@@ -107,7 +108,8 @@
           "type": "VAE",
           "links": [
             21,
-            58
+            58,
+            72
           ]
         }
       ],
@@ -192,7 +194,8 @@
             46,
             48,
             50,
-            52
+            52,
+            66
           ]
         },
         {
@@ -206,7 +209,8 @@
             47,
             49,
             51,
-            53
+            53,
+            67
           ]
         }
       ],
@@ -299,7 +303,7 @@
           "widget": {
             "name": "text"
           },
-          "link": null
+          "link": 74
         },
         {
           "localized_name": "clip",
@@ -2098,7 +2102,8 @@
           "name": "prompt",
           "type": "STRING",
           "links": [
-            33
+            33,
+            70
           ]
         }
       ],
@@ -2423,13 +2428,13 @@
           "localized_name": "positive",
           "name": "positive",
           "type": "CONDITIONING",
-          "link": 56
+          "link": 63
         },
         {
           "localized_name": "negative",
           "name": "negative",
           "type": "CONDITIONING",
-          "link": 57
+          "link": 64
         },
         {
           "localized_name": "vae",
@@ -2533,7 +2538,7 @@
           "localized_name": "model",
           "name": "model",
           "type": "MODEL",
-          "link": 42
+          "link": 62
         },
         {
           "localized_name": "lora_name",
@@ -2712,6 +2717,274 @@
       "widgets_values_named": {
         "model_type": "MOSS",
         "unet_name": "MOSS/moss_image_sft_bf16.safetensors"
+      }
+    },
+    {
+      "id": 55,
+      "type": "PS_SceneInput",
+      "pos": [
+        -1410,
+        -720
+      ],
+      "size": [
+        340,
+        200
+      ],
+      "flags": {},
+      "order": 37,
+      "mode": 0,
+      "title": "Scene · editable JSON",
+      "properties": {
+        "Node name for S&R": "PS_SceneInput"
+      },
+      "inputs": [
+        {
+          "name": "scene_json",
+          "type": "STRING",
+          "link": null,
+          "widget": {
+            "name": "scene_json"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "PS_SCENE",
+          "type": "PS_SCENE",
+          "links": [
+            65
+          ]
+        }
+      ],
+      "widgets_values": [
+        ""
+      ],
+      "widgets_values_named": {
+        "scene_json": ""
+      }
+    },
+    {
+      "id": 56,
+      "type": "PS_ScenePose",
+      "pos": [
+        -1010,
+        -720
+      ],
+      "size": [
+        340,
+        200
+      ],
+      "flags": {},
+      "order": 38,
+      "mode": 0,
+      "title": "Scene · combined pose",
+      "properties": {
+        "Node name for S&R": "PS_ScenePose"
+      },
+      "inputs": [
+        {
+          "name": "scene",
+          "type": "PS_SCENE",
+          "link": 65
+        },
+        {
+          "name": "width",
+          "type": "INT",
+          "link": 66,
+          "widget": {
+            "name": "width"
+          }
+        },
+        {
+          "name": "height",
+          "type": "INT",
+          "link": 67,
+          "widget": {
+            "name": "height"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "guide",
+          "type": "IMAGE",
+          "links": [
+            68
+          ]
+        },
+        {
+          "name": "strength",
+          "type": "FLOAT",
+          "links": [
+            69
+          ]
+        },
+        {
+          "name": "enabled",
+          "type": "BOOLEAN",
+          "links": []
+        },
+        {
+          "name": "openpose_json",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        1024,
+        1024
+      ],
+      "widgets_values_named": {
+        "width": 1024,
+        "height": 1024
+      }
+    },
+    {
+      "id": 57,
+      "type": "PS_ApplyMOSSPose",
+      "pos": [
+        -565,
+        -765
+      ],
+      "size": [
+        420,
+        315
+      ],
+      "flags": {},
+      "order": 39,
+      "mode": 0,
+      "title": "Optional MOSS pose · both stages",
+      "properties": {
+        "Node name for S&R": "PS_ApplyMOSSPose"
+      },
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 42
+        },
+        {
+          "name": "positive",
+          "type": "CONDITIONING",
+          "link": 56
+        },
+        {
+          "name": "negative",
+          "type": "CONDITIONING",
+          "link": 57
+        },
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": 71
+        },
+        {
+          "name": "vae",
+          "type": "VAE",
+          "link": 72
+        },
+        {
+          "name": "prompt",
+          "type": "STRING",
+          "link": 70
+        },
+        {
+          "name": "negative_prompt",
+          "type": "STRING",
+          "link": 73
+        },
+        {
+          "name": "guide",
+          "type": "IMAGE",
+          "link": 68
+        },
+        {
+          "name": "strength",
+          "type": "FLOAT",
+          "link": 69
+        },
+        {
+          "name": "lora_name",
+          "type": "STRING",
+          "link": null,
+          "widget": {
+            "name": "lora_name"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "links": [
+            62
+          ]
+        },
+        {
+          "name": "positive",
+          "type": "CONDITIONING",
+          "links": [
+            63
+          ]
+        },
+        {
+          "name": "negative",
+          "type": "CONDITIONING",
+          "links": [
+            64
+          ]
+        }
+      ],
+      "widgets_values": [
+        ""
+      ],
+      "widgets_values_named": {
+        "lora_name": ""
+      }
+    },
+    {
+      "id": 58,
+      "type": "PrimitiveStringMultiline",
+      "pos": [
+        -415,
+        1050
+      ],
+      "size": [
+        340,
+        200
+      ],
+      "flags": {},
+      "order": 40,
+      "mode": 0,
+      "title": "Negative prompt · both paths",
+      "properties": {
+        "Node name for S&R": "PrimitiveStringMultiline"
+      },
+      "inputs": [
+        {
+          "name": "value",
+          "type": "STRING",
+          "link": null,
+          "widget": {
+            "name": "value"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "STRING",
+          "type": "STRING",
+          "links": [
+            73,
+            74
+          ]
+        }
+      ],
+      "widgets_values": [
+        ""
+      ],
+      "widgets_values_named": {
+        "value": ""
       }
     }
   ],
@@ -2936,7 +3209,7 @@
       42,
       38,
       0,
-      44,
+      57,
       0,
       "MODEL"
     ],
@@ -2960,16 +3233,16 @@
       56,
       5,
       0,
-      43,
-      0,
+      57,
+      1,
       "CONDITIONING"
     ],
     [
       57,
       6,
       0,
-      43,
-      1,
+      57,
+      2,
       "CONDITIONING"
     ],
     [
@@ -3195,6 +3468,110 @@
       45,
       3,
       "FLOAT"
+    ],
+    [
+      62,
+      57,
+      0,
+      44,
+      0,
+      "MODEL"
+    ],
+    [
+      63,
+      57,
+      1,
+      43,
+      0,
+      "CONDITIONING"
+    ],
+    [
+      64,
+      57,
+      2,
+      43,
+      1,
+      "CONDITIONING"
+    ],
+    [
+      65,
+      55,
+      0,
+      56,
+      0,
+      "PS_SCENE"
+    ],
+    [
+      66,
+      4,
+      2,
+      56,
+      1,
+      "INT"
+    ],
+    [
+      67,
+      4,
+      3,
+      56,
+      2,
+      "INT"
+    ],
+    [
+      68,
+      56,
+      0,
+      57,
+      7,
+      "IMAGE"
+    ],
+    [
+      69,
+      56,
+      1,
+      57,
+      8,
+      "FLOAT"
+    ],
+    [
+      70,
+      40,
+      0,
+      57,
+      5,
+      "STRING"
+    ],
+    [
+      71,
+      2,
+      0,
+      57,
+      3,
+      "CLIP"
+    ],
+    [
+      72,
+      3,
+      0,
+      57,
+      4,
+      "VAE"
+    ],
+    [
+      73,
+      58,
+      0,
+      57,
+      6,
+      "STRING"
+    ],
+    [
+      74,
+      58,
+      0,
+      6,
+      0,
+      "STRING"
     ]
   ],
   "groups": [],

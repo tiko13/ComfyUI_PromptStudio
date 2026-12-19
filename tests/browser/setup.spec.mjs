@@ -62,6 +62,12 @@ try {
  assert.equal(await wizard.getByRole('checkbox',{checked:true}).count(),2);
  assert.equal(await wizard.getByRole('checkbox',{name:'Edit',exact:true}).count(),0);
  assert.deepEqual(await modelIds(),['encoder','krea2','textfusion','upscaler','vae']);
+ const poseAddon=wizard.getByRole('checkbox',{name:'MOSS pose control',exact:true});
+ assert.equal(await poseAddon.isChecked(),false);
+ await poseAddon.check();await waitForModels();
+ assert.ok((await modelIds()).includes('moss_pose'));
+ await poseAddon.uncheck();await waitForModels();
+ assert.ok(!(await modelIds()).includes('moss_pose'));
  await wizard.getByRole('checkbox',{name:'Depth extraction',exact:true}).check(); await waitForModels();
  assert.ok((await modelIds()).includes('controlnet_depth'));
  await wizard.getByRole('checkbox',{name:'Depth extraction',exact:true}).uncheck(); await waitForModels();

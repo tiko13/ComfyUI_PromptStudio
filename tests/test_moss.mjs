@@ -16,7 +16,13 @@ test('Two Stage shares noise and content LoRAs, gates maps and saves only the fi
  assert.equal(out[53].inputs.unet_name,'MOSS/moss_image_sft_bf16.safetensors');
  assert.equal(out[38].inputs.lora_type,'MOSS');
  assert.deepEqual(out[38].inputs.model,['53',0]);
- assert.deepEqual(out[44].inputs.model,['38',0]);
+ assert.deepEqual(out[44].inputs.model,['57',0]);
+ assert.deepEqual(out[57].inputs.model,['38',0]);
+ assert.deepEqual(out[57].inputs.guide,['56',0]);
+ assert.deepEqual(out[57].inputs.strength,['56',1]);
+ assert.deepEqual(out[57].inputs.prompt,['40',0]);
+ assert.deepEqual(out[57].inputs.negative_prompt,out[6].inputs.text);
+ assert.deepEqual(out[43].inputs.positive,['57',1]);assert.deepEqual(out[43].inputs.negative,['57',2]);
  assert.deepEqual(out[44].inputs.strength_model,['45',0]);
  assert.deepEqual(out[45].inputs,{expression:'max(a, b)','values.a':['41',1],'values.b':['42',1]});
  assert.deepEqual(out[7].inputs.model,['44',0]);

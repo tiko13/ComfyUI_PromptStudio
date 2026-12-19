@@ -19,11 +19,17 @@ class MossSetupTests(unittest.TestCase):
         self.assertEqual(requirements["fibo2_vae"]["default_asset"], "flux2_vae")
         for rows, expected in ((requirements, pack["requirements"]),
                                (assets, [requirements[r]["default_asset"] for r in pack["requirements"]])):
-            self.assertEqual({k for k in rows if k.startswith("moss_")}, set(expected) - {"fibo2_vae", "flux2_vae"})
+            self.assertEqual({k for k in rows if k.startswith("moss_")}, (set(expected) - {"fibo2_vae", "flux2_vae"}) | {"moss_pose"})
+        addon, = [a for a in catalog["addons"] if a["id"] == "moss_pose"]
+        self.assertEqual(addon["requirements"], ["moss_pose"])
+        self.assertIn("TextEncodeMOSSImageEdit", addon["classes"])
         flow = SETUP.SetupService(None, {}, catalog=catalog).workflow_source(pack["id"])
         self.assertNotIn("id", flow)
         self.assertEqual(flow["extra"], {})
         nodes = list(SETUP.workflow_nodes(flow))
+        pose, = [n for n in nodes if n["type"] == "PS_ApplyMOSSPose"]
+        self.assertEqual(pose["widgets_values"], [""])
+        self.assertEqual(pose["widgets_values_named"]["lora_name"], "")
         noise, = [n for n in nodes if n["type"] == "RandomNoise"]
         self.assertEqual(noise["widgets_values"][0], 0)
         self.assertEqual(noise["widgets_values_named"]["noise_seed"], 0)
