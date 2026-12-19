@@ -70,9 +70,9 @@ def _detect(path, started):
     stat = model_path.stat()
     model_key = (str(model_path), stat.st_mtime_ns, stat.st_size)
     if _model_key != model_key:
-        with model_path.open("rb") as stream:
-            if hashlib.file_digest(stream, "sha256").hexdigest() != asset["sha256"]:
-                raise ValueError("Detector weights failed verification")
+        from .asset_acquisition import verified_file
+        if not verified_file(model_path, asset["size"], asset["sha256"]):
+            raise ValueError("Detector weights failed verification")
         options = ort.SessionOptions()
         options.intra_op_num_threads = 2
         options.inter_op_num_threads = 1

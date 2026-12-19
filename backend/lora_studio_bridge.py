@@ -6,7 +6,7 @@ a short-lived capability issued by LoRA Studio, never a caller-supplied file pat
 import asyncio
 from collections import OrderedDict
 import errno
-import hashlib
+from .asset_acquisition import sha256_file
 import ipaddress
 import json
 import math
@@ -104,9 +104,8 @@ def register_checkpoint(origin, token):
             or not (path.is_relative_to(root / 'output') or path == root / 'workflow-preview.safetensors')):
         raise ValueError('Checkpoint must belong to a managed training run')
     stat = checkpoint_state(path)
-    with path.open('rb') as stream:
-        if hashlib.file_digest(stream, 'sha256').hexdigest() != digest or stat != checkpoint_state(path):
-            raise ValueError('Run checkpoint changed')
+    if sha256_file(path) != digest or stat != checkpoint_state(path):
+        raise ValueError('Run checkpoint changed')
     identity = uuid.uuid4().hex
     with LOCK:
         # Reuse the immutable identity so ComfyUI can cache weights between seeds.

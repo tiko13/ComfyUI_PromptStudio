@@ -104,7 +104,7 @@ class DetectionTests(unittest.TestCase):
             helper.demo_postprocess = lambda values,size:values
             helper.multiclass_nms = lambda boxes,scores,*args:np.concatenate((boxes,scores,np.zeros((1,1))),axis=1)
             modules = {"onnxruntime":runtime, helper.__name__:helper}
-            asset = {"sha256":hashlib.sha256(b"test").hexdigest()}
+            asset = {"size":model.stat().st_size,"sha256":hashlib.sha256(b"test").hexdigest()}
             with patch.dict(sys.modules,modules), patch.object(detection,"_model",return_value=(model,asset)), \
                  patch.object(detection,"_session",None), patch.object(detection,"_model_key",None), \
                  patch.object(detection,"_cache",detection.OrderedDict()):
@@ -117,6 +117,9 @@ class DetectionTests(unittest.TestCase):
                 self.assertFalse(detection._detect(image,time.perf_counter())["cached"])
                 self.assertEqual(len(calls),2)
                 model.write_bytes(b"new weights")
+                with self.assertRaisesRegex(ValueError, "verification"):
+                    detection._detect(image,time.perf_counter())
+                asset["size"] = model.stat().st_size
                 asset["sha256"] = hashlib.sha256(b"new weights").hexdigest()
                 self.assertFalse(detection._detect(image,time.perf_counter())["cached"])
                 self.assertEqual(len(calls),3)

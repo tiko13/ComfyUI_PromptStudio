@@ -23,7 +23,8 @@ nodes = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(nodes)
 spec = importlib.util.spec_from_file_location(PACKAGE + ".pose_inpaint", ROOT / "backend" / "pose_inpaint.py")
 pose_inpaint = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(pose_inpaint)
+with patch.dict(sys.modules, {PACKAGE: package}):
+    spec.loader.exec_module(pose_inpaint)
 
 
 class PoseInpaintTests(unittest.TestCase):

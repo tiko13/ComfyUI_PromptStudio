@@ -1,14 +1,13 @@
 """Reviewed source-space masks for native Qwen control + inpainting."""
 import base64
-import hashlib
+from .asset_acquisition import sha256_file
 import io
 import json
 
 
 def source_info(path):
     from PIL import Image, ImageOps
-    with open(path, "rb") as stream:
-        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    digest = sha256_file(path)
     with Image.open(path) as image:
         width, height = ImageOps.exif_transpose(image).size
     if width * height > 64 * 1024 * 1024:
