@@ -15,15 +15,23 @@ Setup verifies the [MOSS Image SFT BF16 model and Qwen3.5 9B encoder](https://hu
 
 The bundled graph starts with empty prompts and no maps. Setup preserves a customized graph with the same name and installs a separate suffixed copy if needed.
 
+## Posing a character
+
+In **Scene editor**, use **Scene → Add character → Add pose**. Apply the pose, move or resize its box, then review **Control maps → Pose guide**. You can also extract poses from photos in **References**. Each detected person gets an editable box. Scene photos alone do not control identity. **More** saves reusable scenes in this browser.
+
+The optional [MOSS pose LoRA](https://huggingface.co/thedeoxen/MOSS-Image-pose-control-lora) is available in Setup. It uses one combined pose image for both stages. Leave characters unposed or set pose strength to zero to bypass it.
+
 ## Layout and maps
 
-Open **Additional Inputs → Layout and control maps**. The editor is inset within the visible Studio window, including on ultrawide displays, with a resizable segment list, a canvas that fits the output aspect ratio and a properties panel. Collapse panels with **Segments / Properties**, or explicitly maximize the editor. Narrow screens use switchable side sheets. Description fields grow with their contents and offer **Expand editor**.
+Open **Scene editor → Scene**. The editor is inset within the visible Studio window, including on ultrawide displays, with a resizable segment list, a canvas that fits the output aspect ratio and a properties panel. Collapse panels with **Segments / Properties**, or explicitly maximize the editor. Narrow screens use switchable side sheets. Description fields grow with their contents and offer **Expand editor**.
 
 Use **Select** to select/move boxes and **Draw** to create an object by dragging. Empty clicks do not create boxes. Right-click an overlap for a foreground-first picker, or Alt+click to cycle through boxes at that point. A chosen covered box remains selected when dragging; picking does not change stacking order. The segment list also selects covered boxes. Resize from any corner or edge, or enter normalized percentages. Objects, characters and exact text remain separate element types. Appearance palette swatches remain distinct from categorical map colors. The list displays foreground first: drag rows or use **Bring forward / Send backward** to order them. Submission still serializes background to foreground. The native MOSS compiler owns prompt syntax and coordinate conversion; Studio does not reproduce its serializer.
 
 Delete/Backspace deletes the selected segment when the canvas or segment list has focus; Ctrl+D duplicates, arrows nudge and Shift+arrows move farther. Text fields retain normal editing shortcuts. Ctrl+Z / Ctrl+Shift+Z undo/redo editor changes outside inputs. A complete drag is one undo step; selection and view changes are not edits. Escape during a drag cancels the gesture. Pan (or Space+drag), zoom and **Fit canvas** change the view without changing generation coordinates. **More** contains reset and JSON import/export.
 
-**Apply changes** saves per chat and workflow, including text still being edited; Cancel/Escape otherwise discard the draft. Workflow switches retain values without applying them to another graph. Changing layout/map connections requires review and Apply again. Controls and maps are captured before asynchronous queue preparation, and exact history replay retains the submitted graph.
+**Apply changes** saves per chat and workflow, including text still being edited. **Cancel** discards the draft. After Escape, a refresh or an unexpected close, reopen the same chat and workflow in that tab to recover the draft if the applied scene and references still match. Scene-capable workflows in a chat share characters, poses and sources. Color and depth slots stay with their workflow. Changing layout/map connections requires review and Apply again. Controls and maps are captured before asynchronous queue preparation, and exact history replay retains the submitted graph.
+
+In **Control maps**, select a map and open **Recent generations**. Depth uses the result as a photo for extraction. Color uses it directly, so choose an image prepared as a region map. Pose guide extracts editable characters and adds them to the scene.
 
 The **Control maps** tab provides independent color/depth upload and drop targets, a large preview and map-specific settings. A flat color-region map can also be generated from the ordered layout boxes. New generated maps retain a layout signature so subsequent box/order changes show a regeneration warning, including after reopening. Existing maps without this metadata remain usable. Uploaded maps can be previewed behind the boxes with adjustable opacity. Both maps use one alignment setting and should have matching framing/aspect ratios. Depth uses near-white convention, with inversion available. For photo extraction, the preview shows the source photo, not extracted depth. Color values identify regions; they do not specify final object colors. The generated color map uses its own region IDs, not appearance palettes.
 

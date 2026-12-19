@@ -24,8 +24,8 @@ try {
     window.mossHostActions.refreshAdditionalInputsSection();
     state.panel.querySelector('#promptstudio-additional-inputs-details').open=true;
   },profile);
-  const button=page.getByRole('button',{name:'Layout and control maps',exact:true});await button.click();
-  const dialog=page.getByRole('dialog',{name:'Layout and control maps',exact:true});
+  const button=page.getByRole('button',{name:'Scene editor',exact:true});await button.click();
+  const dialog=page.getByRole('dialog',{name:'Scene editor',exact:true});
   assert.equal(await dialog.count(),1,'Standalone dialog belongs to the visible document, not its hidden workflow host');
   assert.equal(await host.locator('.ps-spatial-editor').count(),0);
   assert.equal(await page.locator('link[data-spatial-editor]').count(),1);
@@ -36,7 +36,13 @@ try {
   assert.equal(chat.spatialInputs[profile.id].elements[0].type,'character');
   await button.click();await dialog.getByRole('button',{name:'Delete',exact:true}).click();
   await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
+  await button.click();
+  await dialog.getByText(/Draft recovered/).waitFor();
+  assert.equal(await dialog.locator('.ps-spatial-box').count(),0,'Escape retains the unapplied deletion');
+  assert.equal(chat.spatialInputs[profile.id].elements.length,1,'Recovery leaves the saved scene intact');
+  await dialog.getByRole('button',{name:'Cancel',exact:true}).click();await dialog.waitFor({state:'detached'});
   await button.click();assert.equal(await dialog.locator('.ps-spatial-box').count(),1);
+  assert.equal(await dialog.getByText(/Draft recovered/).count(),0,'Cancel clears the recovered draft');
   await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
   assert.deepEqual(fixture.errors,[]);
   console.log('MOSS standalone hidden-host dialog: visible ownership, stylesheet, Apply persistence and Cancel passed.');
