@@ -54,6 +54,14 @@ export function maskAdapter(profile) {
   return {decoder, sink};
 }
 
+export function preserveMaskOutput(snapshot, profile) {
+  const adapter = capabilityNode(profile,"PS_EditMask");
+  if (!adapter) return;
+  for (const node of Object.values(snapshot.output)) {
+    if (["Save_as_webp_cond", "PS_IntermediateChoice"].includes(node.class_type) && dependsOn(snapshot.output, node.inputs.images, adapter.id)) node.inputs.mode = "lossless";
+  }
+}
+
 export function applyReferenceMask(snapshot, profile, entries, source) {
   const native = poseInpaintAdapter({...profile, snapshot});
   const nativePose = e => native && ["structure", "both"].includes(e.use) && e.guide?.type === "pose";
@@ -70,9 +78,7 @@ export function applyReferenceMask(snapshot, profile, entries, source) {
   if (!adapter) throw new Error("This workflow does not support preserving pixels outside an edit mask.");
   if (adapter.explicit) {
     snapshot.output[adapter.nodeId].inputs.mask_json = JSON.stringify(masks[0]);
-    for (const node of Object.values(snapshot.output)) {
-      if (["Save_as_webp_cond", "PS_IntermediateChoice"].includes(node.class_type) && dependsOn(snapshot.output, node.inputs.images, adapter.nodeId)) node.inputs.mode = "lossless";
-    }
+    preserveMaskOutput(snapshot, {...profile,snapshot});
     return;
   }
   if (snapshot.output.ps_reference_composite) throw new Error("Workflow already has a reference mask composite.");
