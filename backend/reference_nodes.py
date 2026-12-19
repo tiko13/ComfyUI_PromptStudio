@@ -125,6 +125,16 @@ class StructureInput:
         if not reference_json:
             return (None, 0.0, None, None)
         entry = json.loads(reference_json)
+        if "scene" in entry:
+            from .scene_nodes import ScenePose, scene_document
+            if "pose" not in kinds:
+                raise ValueError("This structure input does not support poses")
+            image, strength, _, _ = ScenePose().render(scene_document(json.dumps(entry["scene"])), width, height)
+            if image is not None and source is not None and entry.get("wholeImagePose") is not True:
+                if edit_mask is None and not entry.get("editMask"):
+                    raise ValueError("Review a background mask or confirm whole-image editing before applying scene poses")
+                return self._masked(image, strength, entry, source, edit_mask)
+            return image, strength, None, None
         guide = entry.get("guide", {})
         if guide.get("type", "edges") not in kinds:
             raise ValueError("This input does not support the selected guide type")
@@ -156,12 +166,16 @@ class StructureInput:
         if type(keep) is not bool:
             raise ValueError("Preserve background must be a checkbox value")
         if source is not None and guide.get("type") == "pose" and keep:
-            from .pose_inpaint import reviewed_mask
-            mask = edit_mask if edit_mask is not None else reviewed_mask(entry.get("editMask"), source)
-            if mask.ndim != 3 or tuple(mask.shape[-2:]) != tuple(source.shape[1:3]):
-                raise ValueError("Inpainting mask must match the source dimensions")
-            return (prepared, strength, source, mask)
+            return self._masked(prepared, strength, entry, source, edit_mask)
         return (prepared, strength, None, None)
+
+    @staticmethod
+    def _masked(prepared, strength, entry, source, edit_mask):
+        from .pose_inpaint import reviewed_mask
+        mask = edit_mask if edit_mask is not None else reviewed_mask(entry.get("editMask"), source)
+        if mask.ndim != 3 or tuple(mask.shape[-2:]) != tuple(source.shape[1:3]):
+            raise ValueError("Inpainting mask must match the source dimensions")
+        return prepared, strength, source, mask
 
     @classmethod
     def IS_CHANGED(cls, width, height, reference_json="", source=None, preserve_background=True, edit_mask=None, control_key="", guide_types="pose,depth,edges,sketch"):
@@ -169,8 +183,12 @@ class StructureInput:
             return "no-guide"
         entry = json.loads(reference_json)
         from .nodes import KCPP_ChatImageInput
-        image = entry.get("pose", {}).get("image") if entry.get("guide", {}).get("type") == "pose" else None
-        digest = KCPP_ChatImageInput.IS_CHANGED(json.dumps(image or entry["image"]))
+        if "scene" in entry:
+            digest = reference_json
+            preserve_background = not entry.get("wholeImagePose")
+        else:
+            image = entry.get("pose", {}).get("image") if entry.get("guide", {}).get("type") == "pose" else None
+            digest = KCPP_ChatImageInput.IS_CHANGED(json.dumps(image or entry["image"]))
         mask = entry.get("editMask") or {}
         if source is not None and entry.get("guide", {}).get("preserve_background", preserve_background) and mask.get("image"):
             digest += KCPP_ChatImageInput.IS_CHANGED(json.dumps(mask["image"]))

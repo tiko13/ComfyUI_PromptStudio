@@ -5022,12 +5022,18 @@ class KCPP_PromptStudioSampler:
 
 
 from .reference_nodes import NODE_CLASS_MAPPINGS as REFERENCE_NODES
+from .scene_nodes import SceneInput, SceneLayout, ScenePose, SceneMask, ApplyMOSSPose
 from .intermediate import IntermediateChoice, IntermediateSource
 
 NODE_CLASS_MAPPINGS = {
     "PS_IntermediateChoice": IntermediateChoice,
     "PS_IntermediateSource": IntermediateSource,
     **REFERENCE_NODES,
+    "PS_SceneInput": SceneInput,
+    "PS_SceneLayout": SceneLayout,
+    "PS_ScenePose": ScenePose,
+    "PS_SceneMask": SceneMask,
+    "PS_ApplyMOSSPose": ApplyMOSSPose,
     "KCPP_QwenStructureGuide": QwenStructureGuide,
     "KCPP_ReferenceRegionComposite": ReferenceRegionComposite,
     "KCPP_QwenImage21TurboLora": QwenImage21TurboLora,
@@ -5047,6 +5053,11 @@ NODE_CLASS_MAPPINGS = {
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
+    "PS_SceneInput": "Scene Input",
+    "PS_SceneLayout": "Scene Layout",
+    "PS_ScenePose": "Scene Pose",
+    "PS_SceneMask": "Scene Mask",
+    "PS_ApplyMOSSPose": "Apply MOSS Pose",
     "PS_IntermediateChoice": "Intermediate / Choice",
     "PS_IntermediateSource": "Intermediate Source (internal)",
     "PS_ReferenceCollection": "Prompt Studio Reference Collection",

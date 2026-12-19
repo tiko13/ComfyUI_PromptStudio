@@ -28,4 +28,8 @@ Prompt Studio supplies these nodes (display name followed by class ID):
 - Prompt Studio Apply Qwen Structure (PS_ApplyQwenStructure).
 - Prompt Studio Edit Mask (PS_EditMask).
 - Prompt Studio Estimate Pose Mask (PS_EstimatePoseMask).
-This lists suite nodes only. Video has additional companion nodes and different Studio controls. Retrieve the matching detail topic for node inputs, outputs, wiring and limitations.
+- Scene Input (PS_SceneInput).
+- Scene Layout (PS_SceneLayout).
+- Scene Pose (PS_ScenePose).
+- Scene Mask (PS_SceneMask).
+- Apply MOSS Pose (PS_ApplyMOSSPose).
