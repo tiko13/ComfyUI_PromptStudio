@@ -14,6 +14,12 @@ file detection: missing or broken companion files fail the integration run.
 Video Studio's quality workflow enables this mode and runs both repositories.
 Prompt Studio's quality workflow checks out only Prompt Studio.
 
+Both quality workflows use Image's `tests/ci-constraints.txt` for direct Python
+test dependencies on pushes, pull requests and manual runs. Weekly scheduled
+runs use the newest compatible packages to catch upstream changes. The schedule
+does not publish registry releases. Keep CPU test pins separate from the
+ComfyUI runtime and its accelerator-specific packages.
+
 The browser fixture serves no Video Studio assets or endpoints in independent
 mode. Mixed suites retain their Image Studio assertions; only Video-specific
 sections and suites are omitted. Node and Python report companion checks as
