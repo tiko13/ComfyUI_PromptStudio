@@ -5,6 +5,7 @@ automatically and is ignored by Git. It contains:
 
 | File | Items |
 | --- | --- |
+| `user/pose_presets.json` | Personal RealPose presets, created on first save. Manage in the pose editor. |
 | `user/model_profiles.json` | Image prompt profiles and local overrides |
 | `user/styles.json` | Additional style presets |
 | `user/framing.json` | Additional framing presets |

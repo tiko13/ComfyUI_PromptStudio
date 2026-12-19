@@ -26,6 +26,7 @@ from aiohttp import web
 from server import PromptServer
 from .prompt_agent_quality import enforce_visual_evidence, combine_reference_assessment
 from . import forbidden_words as _forbidden_words
+from . import pose_presets
 from .companion_status import video_installation_status
 from .civitai_metadata import MetadataService, LibraryPopulation
 
@@ -6895,6 +6896,25 @@ def _studio_config_response():
     )
 
 
+@PromptServer.instance.routes.get("/promptstudio/prompt-studio/pose-presets")
+@PromptServer.instance.routes.post("/promptstudio/prompt-studio/pose-presets")
+@PromptServer.instance.routes.put("/promptstudio/prompt-studio/pose-presets")
+@PromptServer.instance.routes.delete("/promptstudio/prompt-studio/pose-presets")
+async def prompt_studio_pose_presets(request):
+    if not _same_origin_request(request) or request.headers.get("X-RealPose") != "presets":
+        return web.json_response({"error": "Open the library in Prompt Studio."}, status=403)
+    try:
+        data = None if request.method == "GET" else await request.json()
+        result = await asyncio.to_thread(pose_presets.request, request.method, data)
+        return web.json_response(result, headers={"Cache-Control": "no-store"})
+    except pose_presets.Conflict as exc:
+        return web.json_response({"error": str(exc)}, status=409)
+    except (ValueError, RecursionError, OverflowError):
+        return web.json_response({"error": "Invalid pose preset or library. Check the file and retry."}, status=400)
+    except OSError:
+        return web.json_response({"error": "Cannot access the pose preset library."}, status=500)
+
+
 @PromptServer.instance.routes.get("/promptstudio/prompt-studio/mutation-config")
 async def prompt_studio_get_mutation_config(request):
     try:
@@ -8217,6 +8237,7 @@ _install_api_boundary(PromptServer.instance.app, {
     "/promptstudio/references/map": MAX_REVISE_REQUEST_BYTES,
     "/promptstudio/prompt-studio/restart-comfyui": 1024,
     "/promptstudio/prompt-studio/mutation-config": MAX_MUTATION_CONFIG_BYTES,
+    "/promptstudio/prompt-studio/pose-presets": pose_presets.MAX_ENTRY,
     "/promptstudio/prompt-studio/prepare-main-prompt": MAX_MUTATION_CONFIG_BYTES,
     "/promptstudio/prompt-studio/validate-final-prompts": MAX_MUTATION_CONFIG_BYTES,
     "/promptstudio/prompt-studio/ollama-models": MAX_LLM_CONFIG_REQUEST_BYTES,

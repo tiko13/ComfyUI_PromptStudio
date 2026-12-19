@@ -7,3 +7,7 @@ tests/
 
 # Private runtime stores and cached assets
 /user-data/
+/config/user/
+/config/migration-backups/
+*.preset.json
+pose_presets.json

@@ -83,6 +83,7 @@ def install_runtime_stubs(storage_root):
         get = _decorator
         put = _decorator
         post = _decorator
+        delete = _decorator
 
     server = types.ModuleType("server")
     server.PromptServer = types.SimpleNamespace(

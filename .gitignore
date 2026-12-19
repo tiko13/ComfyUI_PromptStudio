@@ -106,6 +106,8 @@ forbidden_words.json
 
 # Shared editable prompt configuration and migration backups
 /config/user/
+*.preset.json
+pose_presets.json
 /config/migration-backups/
 # Legacy user-owned presets (kept ignored during migration)
 model_profiles.additional.json
