@@ -288,6 +288,69 @@ def _check_studio_update_worktrees():
             )
 
 
+def _comfyui_package_pins():
+    # Never forward arbitrary pip arguments, URLs or unrelated dependencies
+    # (especially accelerator packages) from the host requirements file.
+    pins = {}
+    path = Path(COMFYUI_ROOT) / "requirements.txt"
+    for raw in path.read_text(encoding="utf-8-sig").splitlines():
+        line = raw.partition("#")[0].strip()
+        match = re.fullmatch(r"([a-zA-Z0-9._-]+)\s*==\s*(\d+(?:\.\d+)+)", line)
+        if not match:
+            continue
+        name = re.sub(r"[-_.]+", "-", match[1]).lower()
+        if name in COMFYUI_UPDATE_PACKAGES:
+            if name in pins:
+                raise ValueError(f"Duplicate ComfyUI package pin for {name}")
+            pins[name] = f"{name}=={match[2]}"
+    missing = [name for name in COMFYUI_UPDATE_PACKAGES if name not in pins]
+    if missing:
+        raise ValueError("No exact ComfyUI version pin for " + ", ".join(missing))
+    return [pins[name] for name in COMFYUI_UPDATE_PACKAGES]
+
+
+def _update_comfyui_packages():
+    from importlib.metadata import PackageNotFoundError, version
+
+    def installed():
+        versions = {}
+        for package in COMFYUI_UPDATE_PACKAGES:
+            try:
+                versions[package] = version(package)
+            except PackageNotFoundError:
+                versions[package] = None
+        return versions
+
+    before = installed()
+    step = {"id": "comfyui-python-packages", "label": "ComfyUI Python packages",
+            "success": False, "updated": False, "before": before, "output": "", "error": ""}
+    try:
+        pins = _comfyui_package_pins()
+        step["packages"] = pins
+        command = [sys.executable, "-m", "pip", "install", "--upgrade"]
+        for preview in (True, False):
+            result = _run_comfyui_update_command(command + (["--dry-run"] if preview else []) + pins)
+            output = _update_command_output(result)
+            step["output"] = output
+            if result.returncode:
+                phase = "Package preflight" if preview else "Package installation"
+                step["error"] = f"{phase} failed. " + (output or f"pip exited with code {result.returncode}")
+                break
+        else:
+            step["success"] = True
+    except (ValueError, OSError, subprocess.SubprocessError) as exc:
+        step["error"] = str(exc)
+    step["after"] = installed()
+    step["updated"] = step["after"] != before
+    if step["success"] and any(step["after"][name] != pin.split("==")[1]
+                               for name, pin in zip(COMFYUI_UPDATE_PACKAGES, step["packages"])):
+        step.update(success=False, error="Installed package versions do not match the ComfyUI requirements.")
+    if not step["success"]:
+        logging.error("Prompt Studio package update stopped: %s. Previous versions: %s. Current versions: %s",
+                      step["error"], before, step["after"])
+    return step
+
+
 def _update_comfyui_runtime():
     if not _COMFYUI_UPDATE_LOCK.acquire(blocking=False):
         raise RuntimeError("A Prompt Studio ComfyUI update is already running")
@@ -320,30 +383,8 @@ def _update_comfyui_runtime():
             ),
         })
 
-        pip_command = [
-            sys.executable,
-            "-m",
-            "pip",
-            "install",
-            "--upgrade",
-            *COMFYUI_UPDATE_PACKAGES,
-        ]
-        pip_result = _run_comfyui_update_command(pip_command)
-        pip_output = _update_command_output(pip_result)
-        pip_updated = pip_result.returncode == 0 and "Successfully installed" in pip_output
-        if pip_result.returncode != 0:
-            logging.error("Prompt Studio ComfyUI package update failed:\n%s", pip_output)
-        steps.append({
-            "id": "comfyui-python-packages",
-            "label": "ComfyUI Python packages",
-            "success": pip_result.returncode == 0,
-            "updated": pip_updated,
-            "packages": list(COMFYUI_UPDATE_PACKAGES),
-            "output": pip_output,
-            "error": "" if pip_result.returncode == 0 else (
-                pip_output or f"pip install exited with code {pip_result.returncode}"
-            ),
-        })
+        if git_result.returncode == 0:
+            steps.append(_update_comfyui_packages())
 
         # Core and package updates can take minutes. Check again before the
         # frontend queues custom nodes with Manager.

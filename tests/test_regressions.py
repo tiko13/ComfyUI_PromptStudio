@@ -1346,12 +1346,17 @@ class RegressionTests(unittest.TestCase):
         with mock.patch.object(
             self.routes,
             "_run_comfyui_update_command",
-            side_effect=[git_before, git_pull, git_after, pip_update],
+            side_effect=[git_before, git_pull, git_after, pip_update, pip_update],
         ) as run:
             with (
+                tempfile.TemporaryDirectory() as root,
+                mock.patch.object(self.routes, "COMFYUI_ROOT", root),
+                mock.patch("importlib.metadata.version", return_value="1.0"),
                 mock.patch.object(self.routes.os.path, "isdir", return_value=True),
                 mock.patch.object(self.routes, "_check_studio_update_worktrees") as check,
             ):
+                (Path(root) / "requirements.txt").write_text("torch\n--extra-index-url ignored\n" + "".join(
+                    f"{package}==1.0 # release\n" for package in self.routes.COMFYUI_UPDATE_PACKAGES))
                 result = self.routes._update_comfyui_runtime()
 
         self.assertEqual(check.call_count, 2)
@@ -1359,22 +1364,20 @@ class RegressionTests(unittest.TestCase):
         self.assertTrue(result["updated"])
         self.assertTrue(result["restart_required"])
         self.assertEqual(run.call_args_list[1], mock.call(["git", "pull"]))
-        pip_command = run.call_args_list[3].args[0]
+        self.assertIn("--dry-run", run.call_args_list[3].args[0])
+        pip_command = run.call_args_list[4].args[0]
         self.assertEqual(pip_command[:4], [sys.executable, "-m", "pip", "install"])
         self.assertIn("--upgrade", pip_command)
-        self.assertIn("comfy-aimdo", pip_command)
-        for package in self.routes.COMFYUI_UPDATE_PACKAGES:
-            self.assertIn(package, pip_command)
+        self.assertEqual(pip_command[5:], [f"{p}==1.0" for p in self.routes.COMFYUI_UPDATE_PACKAGES])
 
-    def test_comfyui_runtime_update_still_upgrades_packages_when_git_pull_fails(self):
+    def test_comfyui_runtime_update_stops_when_git_pull_fails(self):
         git_before = mock.Mock(returncode=0, stdout="before\n", stderr="")
         git_pull = mock.Mock(returncode=1, stdout="", stderr="pull failed")
-        pip_update = mock.Mock(returncode=0, stdout="Requirement already satisfied\n", stderr="")
 
         with mock.patch.object(
             self.routes,
             "_run_comfyui_update_command",
-            side_effect=[git_before, git_pull, pip_update],
+            side_effect=[git_before, git_pull],
         ):
             with (
                 mock.patch.object(self.routes.os.path, "isdir", return_value=True),
@@ -1384,7 +1387,24 @@ class RegressionTests(unittest.TestCase):
 
         self.assertFalse(result["success"])
         self.assertEqual(result["steps"][0]["error"], "pull failed")
-        self.assertTrue(result["steps"][1]["success"])
+        self.assertEqual(len(result["steps"]), 1)
+
+    def test_update_rejects_missing_pins_failed_preflight_and_interrupted_install(self):
+        with (tempfile.TemporaryDirectory() as root, mock.patch.object(self.routes, "COMFYUI_ROOT", root),
+              mock.patch.object(self.routes, "_run_comfyui_update_command") as run,
+              mock.patch("importlib.metadata.version", return_value="1.0")):
+            path = Path(root) / "requirements.txt"
+            path.write_text("comfy-kitchen>=1.0\n")
+            self.assertIn("No exact", self.routes._update_comfyui_packages()["error"])
+            run.assert_not_called()
+            path.write_text("".join(f"{p}==2.0\n" for p in self.routes.COMFYUI_UPDATE_PACKAGES))
+            run.return_value = mock.Mock(returncode=1, stderr="conflict", stdout="")
+            self.assertIn("preflight", self.routes._update_comfyui_packages()["error"])
+            self.assertEqual(run.call_count, 1)
+            ok = mock.Mock(returncode=0, stderr="", stdout="")
+            run.side_effect = [ok, self.routes.subprocess.TimeoutExpired("pip", 10), ok, ok]
+            self.assertIn("timed out", self.routes._update_comfyui_packages()["error"])
+            self.assertIn("do not match", self.routes._update_comfyui_packages()["error"])
 
     def test_lan_access_address_scope_is_private_only(self):
         for address in ("192.168.1.25", "10.2.3.4", "172.16.0.8", "169.254.10.20", "fd12::42", "fe80::1"):

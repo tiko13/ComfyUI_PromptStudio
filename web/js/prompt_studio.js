@@ -9740,9 +9740,11 @@ async function updateComfyUIFromStatus() {
     }
     state.comfyUpdateDoneCount = state.comfyUpdateResults.size;
     state.comfyUpdateTotalCount = state.comfyUpdateResults.size;
-    state.comfyUpdateMessage = coreUpdate.success === false
-      ? "ComfyUI core update reported errors · continuing with custom nodes…"
-      : "ComfyUI core and Python packages checked · finding custom-node updates…";
+    if (coreUpdate.success !== true || coreUpdate.steps?.some(step => step.success === false)) {
+      const failed = coreUpdate.steps?.find(step => step.success === false);
+      throw new Error(failed?.error || coreUpdate.error || "Core and package updates were not confirmed. Custom-node updates stopped.");
+    }
+    state.comfyUpdateMessage = "ComfyUI core and Python packages checked · finding custom-node updates…";
     renderSystemStatusSummary();
     await requireManagerResponse(MANAGER_UPDATE_ALL_ENDPOINTS.map((endpoint) => endpoint.startsWith("/v2/")
       ? `${endpoint}?${updateAllQuery}`
@@ -14749,7 +14751,7 @@ function buildPanel() {
                   <button id="promptstudio-comfy-update" type="button">Update ComfyUI</button>
                   <button id="promptstudio-comfy-restart" type="button" data-promptstudio-allow-disconnected="true">Restart ComfyUI</button>
                 </div>
-                <small>Requires ComfyUI Manager. Update runs Manager's Update All for ComfyUI and installed custom nodes.</small>
+                <small>Checks ComfyUI and its pinned packages first. Manager updates custom nodes only after those checks succeed.</small>
               </section>
               <section class="promptstudio-system-status-section" id="promptstudio-background-tasks"></section>
               <section class="promptstudio-system-status-section">

@@ -8,6 +8,9 @@ try {
   await fixture.context.route('**/prompt-studio/update-comfyui', async route => {
     calls.push('core');
     await new Promise(resolve => setTimeout(resolve, 150));
+    if (failCore === 'step') return route.fulfill({json:{success:false, steps:[
+      {id:'comfyui-core',success:true,updated:true},
+      {id:'comfyui-python-packages',success:false,error:'Package preflight failed'}]}});
     await route.fulfill({status: failCore ? 500 : 200, json: failCore
       ? {error: 'Package update failed'}
       : {success: true, steps: [{id: 'comfyui-core', success: true, updated: true}]}});
@@ -63,6 +66,11 @@ try {
     ?.textContent.includes('Package update failed'));
   assert.deepEqual(calls, ['core']);
   assert.equal(await page.locator('#promptstudio-comfy-update').isDisabled(), false);
+  failCore = 'step';
+  await page.locator('#promptstudio-comfy-update').click();
+  await page.waitForFunction(() => document.querySelector('#promptstudio-comfy-status-detail')
+    ?.textContent.includes('Package preflight failed'));
+  assert.deepEqual(calls, ['core','core'], 'HTTP 200 with a failed step must stop before Manager');
   assert.deepEqual(fixture.errors, []);
   console.log(`ComfyUI update delayed responses, Manager fallbacks and errors passed (Video=${videoEnabled})`);
 } finally {
