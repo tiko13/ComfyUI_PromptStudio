@@ -5784,6 +5784,19 @@ body.promptstudio-popout-body #promptstudio-prompt-studio.promptstudio-chats-ope
 #promptstudio-prompt-studio .promptstudio-edit-reference-empty { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; }
 #promptstudio-prompt-studio .promptstudio-edit-reference-empty svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
 #promptstudio-prompt-studio .promptstudio-edit-reference-choose small { font-size: 10px; line-height: 1.2; }
+#promptstudio-prompt-studio .ps-scene-trigger small { white-space: nowrap; }
+#promptstudio-prompt-studio .ps-scene-active, .ps-scene-tooltip .ps-scene-active { display: block; color: var(--ps-success, #78d99a); font-weight: 600; }
+#promptstudio-prompt-studio .ps-scene-disabled, .ps-scene-tooltip .ps-scene-disabled { display: block; color: #ff8585; font-weight: 600; }
+.ps-scene-tooltip {
+  position: fixed; inset: auto; z-index: 2147483647; box-sizing: border-box;
+  width: max-content; max-width: min(390px, 100vw - 16px); margin: 0; padding: 11px 14px;
+  border: 1px solid #494b59; border-radius: 9px; background: #20212b; color: #f0eff7;
+  box-shadow: 0 6px 24px #0006; font: 13px/1.45 system-ui, sans-serif;
+  overflow: auto; overscroll-behavior: contain; overflow-wrap: anywhere;
+}
+.ps-scene-tooltip ul { margin: 6px 0; padding-left: 18px; }
+.ps-scene-tooltip li + li { margin-top: 4px; }
+.ps-scene-tooltip small { display: block; border-top: 1px solid #424451; padding-top: 6px; color: #c6c5d2; }
 #promptstudio-prompt-studio .promptstudio-edit-reference-choose img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 #promptstudio-prompt-studio .promptstudio-edit-reference[data-filled="true"] .promptstudio-edit-reference-empty { display: none; }
 #promptstudio-prompt-studio .promptstudio-edit-reference[data-filled="true"] small { z-index: 1; align-self: stretch; margin-top: auto; padding: 2px; border-radius: 3px; background: rgba(0,0,0,.72); color: #fff; }

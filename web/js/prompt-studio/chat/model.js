@@ -544,6 +544,7 @@ function normalizeChat(chat) {
     workflowReferences: normalizeWorkflowReferences(chat?.workflowReferences),
     qwenEditReferences: editableReferences(chat?.qwenEditReferences),
     spatialInputs: normalizeSpatialStore(chat?.spatialInputs),
+    ...(chat?.sceneEditorDisabled === true ? {sceneEditorDisabled:true} : {}),
     referenceClarification: normalizeReferenceClarification(chat?.referenceClarification),
     lastGeneration: lastGeneration
       ? { ...lastGeneration, intentProvenance: normalizeIntentProvenance(chat.lastGeneration.intentProvenance) }
