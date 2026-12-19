@@ -24,13 +24,21 @@ for(const width of [1366,1024,390]){
    const page=await fixture.newPage();
    const atEnd=selector=>page.waitForFunction(selector=>{const n=document.querySelector(selector);return n.clientHeight>0&&n.scrollHeight>n.clientHeight&&n.scrollHeight-n.scrollTop-n.clientHeight<3;},selector);
    const history=page.locator('#promptstudio-history');
-   const decoded=()=>history.locator('.promptstudio-message:last-child img').evaluate(n=>n.decode());
+   const decoded=async (selector='.promptstudio-message:last-child img')=>{
+     // Scrolling into view schedules native lazy loading. Chromium can reject
+     // decode() before that request has actually started.
+     await page.waitForFunction(selector=>{
+       const img=document.querySelector('#promptstudio-history '+selector);
+       return img?.complete && img.naturalWidth>0;
+     },selector);
+     await history.locator(selector).evaluate(n=>n.decode());
+   };
    await atEnd('#promptstudio-history');
    releases.one();await decoded();await atEnd('#promptstudio-history');
    assert.ok(requested.size<30,`Opening ${width}px fetched ${requested.size}/100 images; only a nearby buffer should load`);
    assert.equal(requested.has('one-50.svg'),false,'Middle images remain unloaded');
    await history.locator('[data-message-id="one-50"] img').scrollIntoViewIfNeeded();
-   await history.locator('[data-message-id="one-50"] img').evaluate(n=>n.decode());
+   await decoded('[data-message-id="one-50"] img');
    assert.equal(requested.has('one-50.svg'),true,'Scrolling up loads older images on demand');
    await page.locator('#promptstudio-mobile-toggle-chats').click();
    await page.locator('.promptstudio-chat-row[data-active="false"] .promptstudio-chat-item').click();
@@ -40,7 +48,7 @@ for(const width of [1366,1024,390]){
    const anchorId = await history.locator('[data-message-id]').first().getAttribute('data-message-id');
    await history.evaluate(n=>{n.scrollTo({top:100,behavior:'instant'});n.dispatchEvent(new Event('scroll'));});
    releases.two();
-   await history.locator(`[data-message-id="${anchorId}"] img`).evaluate(n=>n.decode());
+   await decoded(`[data-message-id="${anchorId}"] img`);
    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
    assert.ok(await history.evaluate(n=>n.scrollHeight-n.scrollTop-n.clientHeight)>1000,'Late images must not pull the reader back down');
    await page.locator('#promptstudio-mobile-toggle-chats').click();
