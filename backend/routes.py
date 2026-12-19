@@ -7171,7 +7171,7 @@ async def prompt_studio_get_chats(request):
             transactional_store.schedule_maintenance(CHAT_STORE_DIR, "chatFiles", "chat")
         if status == 204:
             return web.Response(status=204, headers={"X-PromptStudio-Revision": str(data["revision"])})
-        return web.json_response(data, status=status)
+        return await asyncio.to_thread(web.json_response, data, status=status)
     except ValueError as exc:
         return web.json_response({"error": str(exc)}, status=400)
     except Exception as exc:
@@ -7257,7 +7257,7 @@ async def prompt_studio_video_status(request):
 @PromptServer.instance.routes.put("/promptstudio/prompt-studio/chats")
 async def prompt_studio_save_chats(request):
     try:
-        data = await request.json()
+        data = await transactional_store.read_store_payload(request)
         async with CHAT_STORE_LOCK:
             saved = await asyncio.to_thread(_update_chat_store, data)
         if saved["revision"] != data.get("revision"):
@@ -7290,7 +7290,7 @@ async def prompt_studio_get_workflows(request):
     try:
         async with WORKFLOW_STORE_LOCK:
             data = await asyncio.to_thread(_read_workflow_store)
-        return web.json_response(data)
+        return await asyncio.to_thread(web.json_response, data)
     except Exception as exc:
         return web.json_response({"error": str(exc)}, status=500)
 
@@ -7300,7 +7300,7 @@ async def prompt_studio_save_workflows(request):
     try:
         if request.content_length is not None and request.content_length > MAX_WORKFLOW_STORE_BYTES:
             raise ValueError("Prompt Studio workflow cache exceeds the 100 MB limit")
-        data = await request.json()
+        data = await transactional_store.read_store_payload(request)
         async with WORKFLOW_STORE_LOCK:
             saved = await asyncio.to_thread(_update_workflow_store, data)
         return web.json_response({"ok": True, "revision": saved["revision"]})

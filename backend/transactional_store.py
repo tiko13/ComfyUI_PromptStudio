@@ -19,6 +19,7 @@ complete retained snapshot. Back up/export before an intentional rollback.
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from functools import wraps
+import asyncio
 import gzip
 import hashlib
 import json
@@ -98,6 +99,16 @@ def store_lock(directory):
 
 def _encoded(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
+
+
+async def read_store_payload(request):
+    """Keep large bounded body decoding and parsing out of the server loop."""
+    length = getattr(request, "content_length", None)
+    if (length is None or isinstance(length, int) and length >= 256 * 1024) and hasattr(request, "read"):
+        raw = await request.read()
+        encoding = request.charset or "utf-8"
+        return await asyncio.to_thread(lambda: json.loads(raw.decode(encoding)))
+    return await request.json()
 
 
 def _serialized_read(function):

@@ -1,10 +1,15 @@
 import importlib.util
+import sys
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
+import aiohttp
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
+from backend.transactional_store import read_store_payload
 
 spec = importlib.util.spec_from_file_location("studio_request_security_test", Path(__file__).resolve().parents[1] / "backend" / "request_security.py")
 security = importlib.util.module_from_spec(spec)
@@ -30,6 +35,10 @@ class OriginTests(unittest.TestCase):
 class BoundaryTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.calls = 0
+        # Full discovery may replace the aiohttp package with a route stub.
+        self.modules = patch.dict(sys.modules, {"aiohttp": aiohttp})
+        self.modules.start()
+        self.addCleanup(self.modules.stop)
         app = web.Application(middlewares=[security.create_boundary_middleware({"/promptstudio/test": 20})])
         async def handler(request):
             self.calls += 1
@@ -48,6 +57,42 @@ class BoundaryTests(unittest.IsolatedAsyncioTestCase):
         response = await self.client.post("/promptstudio/test", data=chunks())
         self.assertEqual(response.status, 413)
         self.assertEqual(self.calls, 0)
+
+    async def test_static_compression_is_scoped_and_respects_ranges(self):
+        with tempfile.TemporaryDirectory() as root:
+            data = b"export const value = 1;" + b" " * 300000
+            path = Path(root) / "sample.js"
+            path.write_bytes(data)
+            app = web.Application(middlewares=[security.create_boundary_middleware({})])
+            async def asset(request):
+                return web.FileResponse(path)
+            app.router.add_get("/extensions/{studio}/{asset}", asset)
+            async with TestClient(TestServer(app)) as client:
+                for studio in ("ComfyUI_PromptStudio", "PromptStudio_Video", "Other"):
+                    url = f"/extensions/{studio}/sample.js"
+                    response = await client.get(url, headers={"Accept-Encoding": "gzip, deflate"})
+                    self.assertEqual(response.headers.get("Content-Encoding"), None if studio == "Other" else "gzip")
+                    self.assertEqual(await response.read(), data)
+                    for headers in ({"Accept-Encoding":"gzip;q=0"}, {"Range":"bytes=0-7"}):
+                        response = await client.get(url, headers=headers)
+                        self.assertNotIn("Content-Encoding", response.headers)
+                        self.assertEqual(await response.read(), data[:8] if "Range" in headers else data)
+
+    async def test_large_store_body_preserves_unicode_and_chunked_limits(self):
+        app = web.Application(middlewares=[security.create_boundary_middleware({"/promptstudio/store": 400000})])
+        async def handler(request):
+            return web.json_response(await read_store_payload(request))
+        app.router.add_put("/promptstudio/store", handler)
+        async with TestClient(TestServer(app)) as client:
+            raw = ('{"text":"' + 'é' * 150000 + '"}').encode()
+            async def chunks():
+                yield raw[:100]
+                yield raw[100:]
+            for body in (raw, chunks()):
+                response = await client.put("/promptstudio/store", data=body)
+                self.assertEqual((await response.json())["text"], "é" * 150000)
+            response = await client.put("/promptstudio/store", data=raw * 2)
+            self.assertEqual(response.status, 413)
 
     async def test_exact_limit_and_cached_json_body(self):
         response = await self.client.post("/promptstudio/test", data="a" * 20)

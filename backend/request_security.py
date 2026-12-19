@@ -38,6 +38,19 @@ def create_boundary_middleware(limits, *, default_limit=1024 * 1024):
 
     @web.middleware
     async def boundary(request, handler):
+        # Allow the host to authenticate and resolve the file first. Only
+        # compress public Studio code, never API data, media or range requests.
+        if (request.method == "GET" and request.path.startswith((
+                "/extensions/ComfyUI_PromptStudio/", "/extensions/PromptStudio_Video/"))
+                and request.path.endswith((".js", ".css")) and "Range" not in request.headers):
+            response = await handler(request)
+            if (isinstance(response, web.FileResponse) and response.status == 200
+                    and not response.prepared and not response.compression
+                    and "Content-Encoding" not in response.headers):
+                response.headers.add("Vary", "Accept-Encoding")
+                if "gzip" in {s.strip().lower() for s in request.headers.get("Accept-Encoding", "").split(",")}:
+                    response.enable_compression(force=web.ContentCoding.gzip)
+            return response
         if not request.path.startswith(("/promptstudio/", "/promptstudio-video/")):
             return await handler(request)
         if request.method in {"GET", "HEAD", "OPTIONS"}:
