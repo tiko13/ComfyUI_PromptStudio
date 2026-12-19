@@ -7530,6 +7530,25 @@ def _reference_mapping(data):
     return {**value,"targeting":targeting}
 
 
+@PromptServer.instance.routes.post("/promptstudio/references/scene")
+async def prompt_studio_scene_assist(request):
+    from . import scene_assist
+    try:
+        data = await request.json()
+        if not isinstance(data, dict):
+            raise ValueError("JSON body must be an object")
+
+        def propose(payload):
+            return scene_assist.propose(payload, _consult_json_object, _chat_image_dimensions)
+
+        result = await _run_llm_request(data, LLM_PRIORITY_STUDIO, propose)
+        return web.json_response(result)
+    except ValueError as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+    except Exception as exc:
+        return _llm_error_response(exc)
+
+
 @PromptServer.instance.routes.post("/promptstudio/references/map")
 async def prompt_studio_reference_mapping(request):
     try:
@@ -8235,6 +8254,7 @@ _install_api_boundary(PromptServer.instance.app, {
     "/promptstudio/references/mask": MAX_IMAGE_REFERENCE_BYTES,
     "/promptstudio/references/paint-mask": MAX_IMAGE_UPLOAD_REQUEST_BYTES,
     "/promptstudio/references/map": MAX_REVISE_REQUEST_BYTES,
+    "/promptstudio/references/scene": MAX_REVISE_REQUEST_BYTES,
     "/promptstudio/prompt-studio/restart-comfyui": 1024,
     "/promptstudio/prompt-studio/mutation-config": MAX_MUTATION_CONFIG_BYTES,
     "/promptstudio/prompt-studio/pose-presets": pose_presets.MAX_ENTRY,
