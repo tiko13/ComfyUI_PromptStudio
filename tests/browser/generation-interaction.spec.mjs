@@ -128,6 +128,18 @@ try {
     assert.equal(video.unchangedBodies,300,'Progress must not rebuild the generation archive');
     assert.equal(video.saves,0);assert.equal(video.progress,239);
     assert.ok(video.medianBatchMs<16,JSON.stringify(video));
+    const selection = await page.evaluate(() => {
+      const list = document.querySelector('#psvstudio-generation-list');
+      const bodies = [...list.querySelectorAll('.psvstudio-generation-body')];
+      const target = list.children[127];
+      target.focus();
+      const scroll = list.scrollTop;
+      target.click();
+      return {kept:bodies.filter(body=>body.isConnected).length,
+        pressed:[...list.querySelectorAll('[aria-pressed=true]')].map(card=>card.dataset.generationId),
+        focused:document.activeElement===target, stable:list.scrollTop===scroll};
+    });
+    assert.deepEqual(selection,{kept:300,pressed:['video-127'],focused:true,stable:true});
   }
   assert.deepEqual(fixture.errors,[]);
 } finally {await fixture.close();}
