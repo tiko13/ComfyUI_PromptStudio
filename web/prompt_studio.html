@@ -182,7 +182,7 @@
             // readiness passes. Inline recovery also works without cached JS.
             const shell = document.createElement("script");
             shell.type = "module";
-            shell.src = "./js/prompt_studio_shell.js?v=4";
+            shell.src = "./js/prompt_studio_shell.js?v=5";
             shell.addEventListener("error", () => { unavailable = true; });
             document.body.append(shell);
           }

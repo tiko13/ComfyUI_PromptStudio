@@ -11,7 +11,7 @@ const VIDEO_ICON_URL = "/extensions/PromptStudio_Video/prompt-studio-video-favic
 const VIDEO_STYLESHEET_URL = "/extensions/PromptStudio_Video/css/promptstudio_video_studio.css?v=6";
 const requestId = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const status = document.querySelector("#promptstudio-standalone-status");
-const embeddedHost = document.querySelector("#promptstudio-standalone-host");
+let embeddedHost = document.querySelector("#promptstudio-standalone-host");
 const imageMount = document.querySelector("#promptstudio-image-mount");
 const videoMount = document.querySelector("#promptstudio-video-mount");
 const installDialog = document.querySelector("#promptstudio-video-install-dialog");
@@ -333,7 +333,17 @@ function scheduleHostRetry(delay) {
 }
 
 function loadEmbeddedHost() {
-  embeddedHost.src = "/";
+  if (embeddedHost.hasAttribute("src")) {
+    // A browser can coalesce a second navigation to a still-pending URL.
+    // Discard the stalled browsing context, leaving the outer page intact.
+    const previous = embeddedHost;
+    previous.removeEventListener("load", onEmbeddedHostLoad);
+    embeddedHost = previous.cloneNode(false);
+    embeddedHost.addEventListener("load", onEmbeddedHostLoad);
+    previous.replaceWith(embeddedHost);
+  } else {
+    embeddedHost.src = "/";
+  }
   // A stalled navigation may never fire load. Allow extra time for assets.
   scheduleHostRetry(hostRetryDelay * 2);
 }
