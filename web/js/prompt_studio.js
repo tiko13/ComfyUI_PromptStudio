@@ -2302,15 +2302,20 @@ function markControlsChanged() {
   refreshStudioStatus();
 }
 
+let chatDateFormatter;
+globalThis.addEventListener?.("languagechange", () => { chatDateFormatter = null; });
+
 function chatTitle(timestamp) {
   const date = new Date(timestamp);
-  return date.toLocaleString([], {
+  if (!Number.isFinite(date.getTime())) return date.toString();
+  chatDateFormatter ??= new Intl.DateTimeFormat([], {
     year: "numeric",
     month: "short",
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
   });
+  return chatDateFormatter.format(date);
 }
 
 function chatActivityAt(chat) {
@@ -2332,14 +2337,18 @@ function compareChatsNewestFirst(left, right) {
     || left.id.localeCompare(right.id);
 }
 
+function orderedChatRecords() {
+  return sidebarRecords(state.chatSummaries, state.chats)
+    .filter(chat => !state.chatDeletedIds.has(chat.id)).sort(compareChatsNewestFirst);
+}
+
 function renderChatList() {
   const list = state.panel?.querySelector("#promptstudio-chat-list");
   if (!list) return;
   const previousScrollTop = list.scrollTop;
   const rows = new Map([...list.querySelectorAll(".promptstudio-chat-row")].map(row => [row.dataset.chatId, row]));
   let cursor = list.firstElementChild;
-  const ordered = sidebarRecords(state.chatSummaries, state.chats)
-    .filter(chat => !state.chatDeletedIds.has(chat.id)).sort(compareChatsNewestFirst);
+  const ordered = orderedChatRecords();
   for (const chat of ordered) {
     const agent = activeConsultAgent(chat);
     const messageCount = chat.messages ? chat.messages.length + (chat.messageWindow?.remaining || 0)
@@ -2367,10 +2376,11 @@ function renderChatList() {
     button.disabled = state.busy;
     const title = button.firstElementChild || document.createElement("span");
     title.className = "promptstudio-chat-title";
-    title.textContent = chatTitle(chat.createdAt);
+    const timestamp = chatTitle(chat.createdAt);
+    if (title.textContent !== timestamp) title.textContent = timestamp;
     const date = button.children[1] || document.createElement("span");
     date.className = "promptstudio-chat-date";
-    date.textContent = isPlotChat(chat)
+    const description = isPlotChat(chat)
       ? (plot
         ? `Plot · ${plotProgressText(plot)}`
         : (chat.plotSummary
@@ -2382,6 +2392,7 @@ function renderChatList() {
       + (preparationCount ? ` · ${preparationCount} preparing` : "")
       + (generationCount ? ` · ${generationCount} in queue` : "")
       + (agent ? ` · Agent: ${promptAgentStatusLabel(agent)}` : "");
+    if (date.textContent !== description) date.textContent = description;
     if (!title.parentNode) {
       button.append(title, date);
       button.addEventListener("click", () => activateChat(row.dataset.chatId, button));
@@ -2391,11 +2402,14 @@ function renderChatList() {
     remove.className = "promptstudio-chat-delete";
     remove.dataset.disableBusy = "";
     remove.disabled = state.busy || preparationCount > 0 || generationCount > 0 || operationCount > 0 || consultationPending || agent?.active || plotPending;
-    remove.textContent = "Delete";
-    remove.title = preparationCount || generationCount || operationCount || consultationPending || agent?.active || plotPending
+    if (!remove.parentNode) remove.textContent = "Delete";
+    const deleteLabel = preparationCount || generationCount || operationCount || consultationPending || agent?.active || plotPending
       ? "Wait for this chat's pending Studio or Prompt Agent work to finish before deleting it."
-      : `Delete chat from ${chatTitle(chat.createdAt)}`;
-    remove.setAttribute("aria-label", remove.title);
+      : `Delete chat from ${timestamp}`;
+    if (remove.title !== deleteLabel) {
+      remove.title = deleteLabel;
+      remove.setAttribute("aria-label", deleteLabel);
+    }
     if (!remove.parentNode) {
       remove.addEventListener("click", () => deleteChat(row.dataset.chatId));
       row.append(button, remove);

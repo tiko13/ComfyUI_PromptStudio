@@ -7,7 +7,7 @@ fixture.projects={revision:1,active_project_id:'busy-video',projects:[{id:'busy-
 try {
   await fixture.context.route('**/js/prompt_studio.js',async route=>{
     const response=await route.fetch();
-    await route.fulfill({response,body:await response.text()+'\nexport {renderChatHistory,updateActiveLlmOperationProgress};'});
+    await route.fulfill({response,body:await response.text()+'\nexport {renderChatList,renderChatHistory,updateActiveLlmOperationProgress};'});
   });
   await fixture.context.route('**/js/promptstudio_video_studio.js',async route=>{
     const response=await route.fetch();
@@ -20,6 +20,11 @@ try {
     const {api}=await import('/scripts/api.js');
     await state.chatSaveChain;
     state.chatPersistenceBlocked=true;
+    m.renderChatList();
+    const title = state.panel.querySelector('.promptstudio-chat-title');
+    const first = title.firstChild;
+    m.renderChatList();
+    if (!first || title.firstChild !== first) throw Error('Unchanged sidebar timestamps must keep their text nodes');
     const chat=state.chats.find(chat=>chat.id===state.activeChatId);
     chat.initialized=true;
     chat.messages=Array.from({length:1000},(_,i)=>({id:`stream-${i}`,role:'assistant',text:`Older result ${i}`,
