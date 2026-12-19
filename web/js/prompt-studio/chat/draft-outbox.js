@@ -13,7 +13,21 @@ export function draftTabKey(product, storage) {
   } catch (_) { return `${product}:storage-unavailable`; }
 }
 
-export function createDraftOutbox({database='promptstudio-draft-outbox-v1', indexedDB=globalThis.indexedDB, worker=true, ownsRecords=false} = {}) {
+export function createDraftOutbox(options = {}) {
+  // An installed companion may never open. Start each isolated archive or
+  // submission worker on its first operation, including startup recovery.
+  let store;
+  return Object.fromEntries(['put', 'putReceipt', 'get', 'list', 'keys', 'acknowledge', 'remove', 'close']
+    .map(method => [method, (...args) => {
+      if (method === 'close' && !store) return Promise.resolve();
+      store ??= openDraftOutbox(options);
+      const operation = store[method](...args);
+      if (method === 'close') store = null;
+      return operation;
+    }]));
+}
+
+function openDraftOutbox({database='promptstudio-draft-outbox-v1', indexedDB=globalThis.indexedDB, worker=true, ownsRecords=false} = {}) {
   // Size checks/encoding and IndexedDB transactions run outside the UI thread.
   // Injected storage implementations and browsers without workers use the same
   // transaction implementation below, including its explicit failure reporting.

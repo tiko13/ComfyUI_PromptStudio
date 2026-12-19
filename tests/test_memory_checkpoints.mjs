@@ -37,6 +37,9 @@ test('slow draft workers retain only the newest waiting checkpoint and preserve 
   globalThis.removeEventListener=name=>listeners.delete(name);
   t.after(()=>{globalThis.Worker=originalWorker;globalThis.addEventListener=add;globalThis.removeEventListener=remove;});
   const outbox=createDraftOutbox();
+  assert.equal(client,undefined,'An unused outbox should not launch a worker');
+  await outbox.close();
+  assert.equal(client,undefined,'Closing an unused outbox is a no-op');
   const first=outbox.putReceipt('tab',{mutation:1,chats:[]});
   const waiting=[];
   for(let i=2;i<=100;i++)waiting.push(outbox.putReceipt('tab',{mutation:i,chats:[{id:'one',text:`edit ${i}`}]}));
