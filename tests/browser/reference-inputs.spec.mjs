@@ -50,15 +50,15 @@ try {
  await page.waitForFunction(()=>document.querySelector("#promptstudio-edit-reference").dataset.filled==="true");
  await page.evaluate(()=>window.test.m.queueGeneration({...window.test.m.captureGenerationQueueSettings("create"),action:"create",executionPrompt:"A scene",independent:true}));
  assert.equal(await page.evaluate(()=>JSON.parse(window.queuedSnapshots[0].output.a.inputs.image_ref).filename),"upload-1.png");
- await select("multi","create");await tile.getByRole("button",{name:"References",exact:true}).click();
- const dialog=page.getByRole("dialog",{name:"References",exact:true});
+ await select("multi","create");await tile.getByRole("button",{name:"Scene editor",exact:true}).click();
+ const dialog=page.getByRole("dialog",{name:"Scene editor",exact:true});
  assert.equal(await dialog.locator(".ps-reference-row").count(),2);
  await upload(dialog.getByRole("button",{name:"Choose image for Jacket guide"}));
  await upload(dialog.getByRole("button",{name:"Choose image for Upscale detail"}));
  await dialog.getByRole("button",{name:"Done"}).click();
  await page.evaluate(()=>window.test.m.queueGeneration({...window.test.m.captureGenerationQueueSettings("create"),action:"create",executionPrompt:"A scene",independent:true}));
  assert.deepEqual(await page.evaluate(()=>["a","b"].map(id=>JSON.parse(window.queuedSnapshots[1].output[id].inputs.image_ref).filename)),["upload-2.png","upload-3.png"]);
- await select("qwen","edit");await tile.getByRole("button",{name:"References",exact:true}).click();
+ await select("qwen","edit");await tile.getByRole("button",{name:"Scene editor",exact:true}).click();
  assert.equal(await dialog.locator(".ps-reference-row").count(),2,"Workflow slots are separate from Qwen edit references");
  await upload(dialog.getByRole("button",{name:"Add reference images"}),2);
  await dialog.getByRole("button",{name:"Expand reference 1",exact:true}).click();
@@ -124,7 +124,7 @@ try {
  await page.reload();await page.waitForFunction(()=>window.studioReady);await activate();await select("qwen","edit");
  assert.equal((await chat()).qwenEditReferences.length,2);assert.equal((await chat()).qwenEditReferences[0].instruction,"Use only the jacket");
  assert.equal((await chat()).workflowReferences.qwen.b.filename,"upload-6.png");
- await tile.getByRole("button",{name:"References",exact:true}).click();
+ await tile.getByRole("button",{name:"Scene editor",exact:true}).click();
  async function transfer(locator,kind) {
    await locator.evaluate((element,{kind,b64})=>{
      const data=new DataTransfer();data.items.add(new File([Uint8Array.from(atob(b64),c=>c.charCodeAt(0))],"pasted.png",{type:"image/png"}));
@@ -156,13 +156,14 @@ try {
  await page.keyboard.press("Escape");assert.equal(await dialog.count(),0);
  await page.evaluate(()=>{document.querySelector("#promptstudio-upscale-workflow").value="upscale";window.test.m.requestImageUpscale({filename:"upscale-base.png",type:"output",subfolder:""});});
  const upscaleDialog=page.locator("#promptstudio-upscale-dialog");
+ const upscaleInputs=page.getByRole("dialog",{name:"References",exact:true});
  await upscaleDialog.getByRole("button",{name:"References",exact:true}).click();
- assert.equal(await dialog.locator(".ps-reference-row").count(),2);
- await upload(dialog.getByRole("button",{name:"Choose image for Jacket guide"}));
+ assert.equal(await upscaleInputs.locator(".ps-reference-row").count(),2);
+ await upload(upscaleInputs.getByRole("button",{name:"Choose image for Jacket guide"}));
  await page.waitForFunction(()=>document.querySelector(".promptstudio-upscale-reference").getAttribute("aria-busy")==="false");
- await transfer(dialog.getByRole("button",{name:"Choose image for Upscale detail"}),"paste");
+ await transfer(upscaleInputs.getByRole("button",{name:"Choose image for Upscale detail"}),"paste");
  await page.waitForFunction(()=>document.querySelector(".promptstudio-upscale-reference").getAttribute("aria-busy")==="false");
- await dialog.getByRole("button",{name:"Done"}).click();
+ await upscaleInputs.getByRole("button",{name:"Done"}).click();
  const countBefore=await page.evaluate(()=>window.queuedSnapshots?.length || 0);
  await upscaleDialog.locator('button[type="submit"]').click();
  await page.waitForFunction(n=>(window.queuedSnapshots?.length || 0)>n,countBefore);

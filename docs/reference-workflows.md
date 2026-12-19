@@ -30,6 +30,57 @@ Only connected capability nodes reaching the workflow's image output are active.
 
 The structure extractor is shared, but guide conditioning is model-specific. A prepared guide can be used without installing Qwen ControlNet. Extraction from photos still needs the corresponding optional extractor. One structure guide is supported; structure-only images do not occupy semantic model slots or reference numbering, but count toward the References panel capacity. Edit masks preserve pixels outside the painted region; they do not imply native model inpainting support.
 
+## Connecting a scene
+
+In Create and Edit, **Scene editor** shows **Active** in green when the selected workflow will use an applied reference, layout, pose, mask or control map. Hover for 0.3 seconds to see the list. A canvas background or an unapplied draft alone leaves the indicator and tooltip off.
+
+Right-click **Scene editor** to pause all its inputs for this chat across Create and Edit. **Disabled** appears in red. Hover to review the paused inputs, then right-click again to restore them. The toggle preserves individual settings and survives a reload. Already queued jobs and exact history replays keep their captured inputs. Workflows that require a reference still require one.
+
+Start with one **Scene Input** (`PS_SceneInput`). Its `PS_SCENE` output can feed either branch below or both. Leave the JSON widget editable for Studio to fill it, paste a scene exported from **More**, or connect a string from your graph. A connected string takes precedence over Studio. Only branches connected to a result are detected.
+
+| Branch | Connect to | Output |
+| --- | --- | --- |
+| **Scene Layout** (`PS_SceneLayout`) | A layout compiler or custom parser | Elements as an array, one-based character numbers and a JSON string of boxes |
+| **Scene Pose** (`PS_ScenePose`) | A compatible guide application node | Combined OpenPose image, strength, enabled flag and OpenPose JSON |
+
+For pose, wire the output width and height from Prompt Slot. An empty or disabled pose returns an empty image socket (`None`) and zero strength. Choose a consumer that passes through when inactive or use the enabled flag to switch paths. A model needs compatible conditioning to respond to the guide.
+
+For layout, element coordinates in the scene document are fractions of the canvas measured from the top left. Scene Layout converts them to `[top, left, bottom, right]` on a 0–1000 scale. Connect elements and character numbers to the corresponding MOSS layout inputs for a custom graph. [Two Stage](moss-workflows.md) retains its native bounding-box editor and feeds pose through **Apply MOSS Pose** (`PS_ApplyMOSSPose`). With no pose the original model and conditioning pass through unchanged.
+
+An existing unnamed **Structure Input** with pose enabled can receive the combined guide directly from Studio. Qwen uses this path. Transfer an editable guide with **Move pose to scene** or choose **Extract pose into scene** on a photo. Each person gets one editable box. For a single guide socket, choose the reference guide or the combined scene guide. For a masked edit, use the reference workflow and its reviewed mask. Choose reviewed background preservation when supported or explicitly allow whole-image guidance.
+
+### RealPose and personal pose presets
+
+Choose **Add pose** or **Edit pose** on a character. RealPose estimates depth from the 2D landmarks. Adjust the whole body or individual segments, head, expression and hands. For direct editing choose **Joints**. Dragging a ring rotates connected joints. Shift snaps the angle. Press **Apply pose**, then **Apply changes** to save the scene. The chat keeps editable controls. Generation and layout exports use the projected OpenPose joints. Older scenes and reference guides open directly from their 2D landmarks.
+
+**Presets** previews any combination of body, expression and hands. **Apply to person** changes one person in one undo step. Expand **Save a reusable preset** to name and save checked parts. **Complete editable pose** includes the selected person's calibration, hidden points and controls. It fits the destination canvas. To change a preset, apply it, adjust the person, reopen the panel, select the target under **Manage personal presets** and choose **Update**. The name field also supports **Rename** and **Duplicate**. Select a saved source and click the trash twice to delete. **Export** downloads JSON. Use **Open preset file** to preview or import a file, then save it to keep it in the library.
+
+Library edits take effect independently of scene Apply or Cancel. Personal presets belong to this Studio installation and are accessible to clients with Studio access. Files contain landmarks that may be personal. Store exports privately. No reference photo or other person is included. Whole-scene browser presets remain separate.
+
+### Scene assist
+
+In Create or Edit, open **Recent generations** from Scene, References or Control maps. Choose a saved image from the current chat or select another recent chat. The picker shows up to 12 distinct results from recent messages, newest first. Scene previews it as a background. References offers the same pose, photo and map tools as an upload. In Control maps, select a map first. Depth defaults to **Extract from photo**, color uses the image directly and the pose guide extracts editable characters. Undo reverses the import. The source links to the original file, so keep that file available. It uses no model reference slot and leaves the current prompt, workflow and edit source alone.
+
+Under **Control maps → Pose guide**, drag **Minimum pose size** to preview which detected characters to include. Studio compares the diagonal of each person's visible joint bounds with the largest in the same photo. The default is 55%. Lower it to bring back smaller figures without running detection again. At 0% all nonempty detections are eligible, subject to the scene limits. Each drag is one Undo step.
+
+**Apply changes** keeps the threshold and hidden detections with this chat's scene. Only visible poses go to generation. Manual poses, transferred edits and characters with attached props stay visible. A deleted character stays deleted. For older imports, **Recover prior detections** looks for a recent ComfyUI result with the same source and matching skeletons. If none matches, extract the photo once to enable adjustment.
+
+If you press Escape, refresh or lose the editor, reopen **Scene editor** in the same browser tab. Studio recovers your unapplied draft when the chat, workflow, Edit source and applied settings still match. Undo once immediately after recovery to return to the applied state. **Cancel** discards the draft. Only **Apply changes** updates the chat. Recovery depends on browser session storage. Use a scene preset for longer-term reuse.
+
+Open **Scene → Scene assist** to build or change a layout with the selected Studio language model. Try “Move the selected character to the left and add a yellow suitcase on the right.” The selection helps resolve “this”. On a posed character, ask to move a wrist or ankle. The limb solver keeps bone lengths fixed and attached items follow. A new character can optionally start with a standing pose.
+
+Under **References**, choose **Build from photo** on a source to add subjects, objects and legible text to the existing scene. Enable **Extract editable poses** to use the installed pose extractor. Each detected person gets a box, editable joints and a description. On a single-guide workflow this moves the photo's active guide into the scene. For an existing segment, place the box over its subject and use **Properties → Linked source → Describe from photo**. Both photo actions send the entire selected photo to the configured vision model. Text edits send numbered element summaries without photos.
+
+Check **Preview** against **Show original**, especially box placement, limb direction and lettering. **Use changes** adds one undoable batch to the draft. **Apply changes** saves the draft. Review affected masks again before editing. The result uses the existing scene format and works with the same graph connections. A pose-only consumer receives pose guidance. Layout descriptions need a layout consumer.
+
+### Attachments and masks
+
+In Scene, select an object or text box, set **Attach to** and choose a body joint or the box center. Drag it to adjust its offset. The stored offset uses fractions of the output canvas. Duplicate a group to keep its internal links. Deleting the character, detaching its pose or hiding the selected joint releases the corresponding joint attachments in place. **Joints → Move limb** in RealPose keeps the hip or shoulder fixed while solving for the knee or elbow. Use Alt to change the bend.
+
+Connect **Scene Mask** (`PS_SceneMask`) to Scene Input and the same output dimensions as Scene Pose. It returns a standard MASK and an active flag. White selects boxes, estimated bodies or estimated bodies with their attached object rectangles. Leave the ID blank to combine all regions. To isolate one, copy **ComfyUI element ID** from Properties. A missing ID or disabled scene produces a black mask. Body estimates remain usable when pose guidance strength is zero.
+
+On compatible Edit graphs, **Control maps → Edit background mask** reuses the pose estimator and brush. Review every person and paint any props and shadows before applying. Review again after a pose or attached prop changes. A reviewed mask stays with the edit workflow and source and is omitted from scene presets and exports.
+
 ## Compatibility and setup
 
 ### FIBO 2 presets

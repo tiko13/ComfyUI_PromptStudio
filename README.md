@@ -414,6 +414,12 @@ share a seed and content LoRAs. The second pass uses the four-step LoRA at
 0.5. Adding a color or depth map activates control for both passes. Studio
 saves one image at the selected resolution.
 
+**[Scene editor](docs/reference-workflows.md#connecting-a-scene)** brings
+photos, character boxes and pose editing into one draft. Add a character in
+Scene, choose Add pose and preview the result in Control maps. For Two Stage,
+choose the optional MOSS pose control LoRA in Setup. Compatible Qwen workflows
+can use the same scene through their structure guide.
+
 **Qwen Image 2.1** includes Create, Edit, RGBA, RGBA Edit and Background Removal.
 The 25-step and 40-step variants share a base checkpoint and allow sampling
 adjustments. Official Turbo uses a separate INT8 checkpoint with eight fixed

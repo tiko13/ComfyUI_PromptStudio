@@ -73,8 +73,8 @@ try {
   await page.locator("#promptstudio-send").click();
   await page.waitForFunction(()=>!targetTest.chat.referenceClarification);
   assert.equal(requests.length,beforeCancel);routerMode="mutate_now";
-  await page.locator("#promptstudio-edit-reference").getByRole("button",{name:"References",exact:true}).click();
-  const dialog=page.getByRole("dialog",{name:"References",exact:true});
+  await page.locator("#promptstudio-edit-reference").getByRole("button",{name:"Scene editor",exact:true}).click();
+  const dialog=page.getByRole("dialog",{name:"Scene editor",exact:true});
   await dialog.getByLabel("Instruction for reference 1",{exact:true}).fill("Apply only to the left person");
   await dialog.getByText("Targeting…",{exact:true}).click();
   await dialog.getByRole("button",{name:"Resolve donor and recipient",exact:true}).click();

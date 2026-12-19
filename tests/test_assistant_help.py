@@ -65,7 +65,8 @@ class HelpCatalogTests(unittest.TestCase):
         instructions = "\n".join(packet["instructions"])
         self.assertIn("paste one image with Ctrl+V", instructions)
         self.assertIn("vision LLM to guide the text prompt", instructions)
-        self.assertIn("no workflow References tile", instructions)
+        self.assertIn("Workflows without image inputs cannot use appearance references", instructions)
+        self.assertIn("If Scene editor is available", instructions)
 
     def test_catalog_variants_and_all_topic_combinations_fit_budget(self):
         cards = help.load_catalog()

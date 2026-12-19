@@ -98,8 +98,8 @@ try {
   fail = false;
   await send("Use this dress");
   assert.equal((await chat()).qwenEditReferences.length, 1, "Retry creates one reference");
-  await page.getByRole("button", {name: "References", exact: true}).click();
-  const dialog = page.getByRole("dialog", {name: "References", exact: true});
+  await page.getByRole("button", {name: "Scene editor", exact: true}).click();
+  const dialog = page.getByRole("dialog", {name: "Scene editor", exact: true});
   await dialog.getByRole("button", {name: "Keep for future edits"}).click();
   await dialog.getByRole("button", {name: "Done"}).click();
   assert.equal((await chat()).qwenEditReferences[0].semanticTurn, undefined);

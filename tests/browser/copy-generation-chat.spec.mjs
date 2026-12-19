@@ -174,10 +174,8 @@ try {
     assert.equal(chat.id,copiedId);
     assert.deepEqual(chat.spatialInputs[source.record.workflowProfileId],copiedSpatial,'Editable spatial settings survive reload');
     if (index===0) {
-      const inputs = page.locator('#promptstudio-additional-inputs-details');
-      await inputs.evaluate(details=>{details.open=true;});
-      await inputs.getByRole('button',{name:'Layout and control maps',exact:true}).click();
-      const editor = page.getByRole('dialog',{name:'Layout and control maps',exact:true});
+      await page.getByRole('button',{name:'Scene editor',exact:true}).click();
+      const editor = page.getByRole('dialog',{name:'Scene editor',exact:true});
       assert.equal(await editor.locator('.ps-spatial-box').count(),2,'Copied layout is available in the editor');
       assert.ok((await editor.locator('.ps-spatial-segment-name').allTextContents()).includes('Saved person'));
       await editor.getByRole('button',{name:'Cancel',exact:true}).click();

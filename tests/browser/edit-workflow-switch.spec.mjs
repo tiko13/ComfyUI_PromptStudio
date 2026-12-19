@@ -64,10 +64,18 @@ try {
     await switchWorkflow('qwen');
     assert.equal(await modes.isVisible(), false, 'Qwen immediately hides Full prompt/Edit instruction');
     assert.equal(await tile.isVisible(), true);
-    assert.match(await tile.locator('small').textContent(), /References \(1\)/, 'Saved references return immediately');
+    const editor = tile.getByRole('button', {name:'Scene editor', exact:true});
+    assert.equal(await editor.innerText(), 'Scene editor\nActive', 'Saved edit references are active immediately');
+    assert.ok(await editor.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight));
     assert.match(await input.getAttribute('placeholder'), /Optional.*reference edit/);
     assert.match(await page.locator('#promptstudio-compose-hint').textContent(), /Reference roles/);
+    await editor.click({button:'right'});
+    assert.equal(await editor.innerText(),'Scene editor\nDisabled');
+    assert.doesNotMatch(await input.getAttribute('placeholder'), /Optional.*reference edit/);
+    await editor.click({button:'right'});
+    assert.equal(await editor.innerText(),'Scene editor\nActive');
     await switchWorkflow('single');
+    assert.equal(await tile.locator('.ps-scene-active').count(), 0);
     assert.equal(await modes.isVisible(), true);
     assert.equal(await tile.isVisible(), true);
     assert.equal(await tile.locator('button[aria-label="Upload edit reference image (optional)"]').count(), 1,

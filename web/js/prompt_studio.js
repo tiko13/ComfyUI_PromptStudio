@@ -1,11 +1,10 @@
 import { coordinateGeneration, verifyTrainingAdmission } from "./prompt-studio/ui/training-choice.js";
 import { syncLanReconnect } from "./prompt-studio/ui/lan-reconnect.js";
 import { renderTextHighlights } from "./prompt-studio/ui/text-highlights.js";
-import { prepareSpatialInputs, normalizeSpatialSnapshot, layoutBinding, spatialDefaults, spatialValue, spatialDimensions, spatialInputsFromSnapshot } from "./prompt-studio/generation/spatial-inputs.js";
+import { prepareSpatialInputs, normalizeSpatialSnapshot, spatialDefaults, spatialDimensions, spatialInputsFromSnapshot } from "./prompt-studio/generation/spatial-inputs.js";
+import { sceneEditorDisabled, sceneGenerationInputs } from "./prompt-studio/generation/scene-activity.js";
 import { createChoiceController, hasChoices, recordChoiceStage, choiceStageOutputs, choiceMediaKey } from "./prompt-studio/generation/intermediate-choice.js";
 import { watchIntermediatePreview } from "./prompt-studio/ui/intermediate-preview.js";
-import { namedStructureInputs } from "./prompt-studio/generation/workflow-capabilities.js";
-import { openSpatialEditor } from "./prompt-studio/ui/spatial-editor.js";
 import { watchExternalGeneration } from "./prompt-studio/ui/external-generation.js";
 import { structureAdapter, semanticReferences, applyStructureGuide, isStructureReference } from "./prompt-studio/generation/structure-guide.js";
 import { validateTargetSource, applyReferenceMask } from "./prompt-studio/generation/reference-targeting.js";
@@ -3649,7 +3648,7 @@ async function startPlotRun() {
       },
     });
     plot.controlSettings = captureStudioSettings(chat);
-    plot.spatialInputs = spatialValue(chat, profile);
+    plot.spatialInputs = sceneGenerationInputs(chat, profile).spatialInputs;
     plot.prepared = false;
     plot.status = "preparing";
     state.plotRuns.set(plotId, plot);
@@ -4161,16 +4160,18 @@ function updateComposeMode() {
   if (reroll) reroll.disabled = state.busy || turnBusy || referenceUploading;
   const hasRevision = Boolean(input?.value.trim());
   const editPromptAction = state.panel.querySelector("#promptstudio-edit-prompt-action");
-  const qwenEdit = action === "edit" && Boolean(referenceEditAdapter(selectedWorkflowProfile(action)));
-  const qwenHasReferences = qwenEdit && normalizeQwenReferences(activeChat()?.qwenEditReferences).length > 0;
+  const editProfile = action === "edit" && selectedWorkflowProfile(action);
+  const qwenEdit = Boolean(editProfile && referenceEditAdapter(editProfile));
+  const referenceOwner = editProfile && !sceneEditorDisabled(activeChat(), editProfile) ? activeChat() : null;
+  const qwenHasReferences = qwenEdit && normalizeQwenReferences(referenceOwner?.qwenEditReferences).length > 0;
   const assistedReference = amplificationEnabled && action === "edit" && (qwenEdit
-    || (supportsEditReference(selectedWorkflowProfile(action)) && Boolean(activeChat()?.editReferenceImage)));
+    || (supportsEditReference(editProfile) && Boolean(referenceOwner?.editReferenceImage)));
   if (editPromptAction) editPromptAction.hidden = action !== "edit" || assistedReference;
   if (!amplificationEnabled) {
     if (heading) heading.textContent = "Direct prompt";
     if (hint) hint.textContent = qwenEdit
       ? "Reference roles define the edit; additional instructions are optional. Main and Final stay unchanged"
-      : action === "edit" && supportsEditReference(selectedWorkflowProfile(action)) && activeChat()?.editReferenceImage
+      : supportsEditReference(editProfile) && referenceOwner?.editReferenceImage
       ? "Direct reference edit; Main and Final stay unchanged" : "Edit directly; no LLM call";
     if (input) {
       input.placeholder = qwenEdit
@@ -4626,24 +4627,12 @@ function refreshAdditionalInputsSection() {
   if (!details || !container || !summary) return;
   const profile = isPlotChat(activeChat()) ? plotProfile() : selectedWorkflowProfile(selectedAction());
   const descriptors = generationInputs(profile);
-  const spatial = Boolean(layoutBinding(profile) || namedStructureInputs(profile).length);
-  details.hidden = !descriptors.length && !spatial;
+  editReferenceController?.render();
+  details.hidden = !descriptors.length;
   container.replaceChildren(...descriptors.map((descriptor) => buildAdditionalInputControl(profile, descriptor)));
-  if (spatial) {
-    const button = document.createElement("button"); button.type = "button";
-    button.textContent = "Layout and control maps";
-    button.addEventListener("click", () => {
-      const chat = activeChat(); if (!chat) return;
-      const dimensions = spatialDimensions(resolutionSettings());
-      openSpatialEditor({ownerDocument: button.ownerDocument, profile, value: spatialValue(chat, profile), defaults: spatialDefaults(profile),
-        upload: uploadPromptStudioImage, imageUrl: imageReferenceUrl, dimensions, aspect: dimensions.width / dimensions.height,
-        save: value => {chat.spatialInputs ||= {}; chat.spatialInputs[profile.id] = value; saveChats(); refreshStudioStatus();}});
-    });
-    container.prepend(button);
-  }
   summary.textContent = descriptors.length
     ? `${descriptors.length} workflow control${descriptors.length === 1 ? "" : "s"}`
-    : spatial ? "Layout and control maps" : "No connected inputs";
+    : "No connected inputs";
 }
 
 function generationUiFingerprint() {
@@ -4663,6 +4652,7 @@ function generationUiFingerprint() {
   }));
   const action = selectedAction();
   const profile = selectedWorkflowProfile(action);
+  const scene = sceneGenerationInputs(activeChat(), profile);
   return JSON.stringify({
     action,
     profileId: profile?.id || "",
@@ -4670,14 +4660,15 @@ function generationUiFingerprint() {
     mainPrompt: state.mainPrompt,
     finalPrompt: state.currentPrompt,
     sourceImage: action === "create" ? null : storedImageReference(editingSource()),
-    referenceImage: action === "edit" && supportsEditReference(profile) ? storedImageReference(activeChat()?.editReferenceImage) : null,
-    workflowReferenceInputs: workflowReferenceValues(activeChat(), profile),
+    ...(scene.sceneEditorDisabled ? {sceneEditorDisabled:true} : {}),
+    referenceImage: storedImageReference(scene.referenceImage),
+    workflowReferenceInputs: scene.workflowReferenceInputs,
     referenceContractKey: referenceContractKey(profile),
-    qwenReferences: (qwenReferenceAdapter(profile) || structureAdapter(profile)) ? normalizeQwenReferences(activeChat()?.qwenEditReferences) : [],
+    qwenReferences: scene.qwenReferences,
     loraState: generationLoraState(profile),
     modelState: generationModelState(profile),
     additionalInputSelections: state.additionalInputSelections,
-    spatialInputs: profile ? spatialValue(activeChat(), profile) : null,
+    spatialInputs: profile ? scene.spatialInputs : null,
     controls,
   });
 }
@@ -6193,7 +6184,7 @@ async function copyGenerationToNewChat(data, { includeImage = false } = {}) {
     mainPrompt: data.mainPrompt || data.canonicalPrompt, finalPrompt: data.canonicalPrompt,
     studioSettings: storedGenerationSettings(data),
     spatialInputs: {
-      ...structuredClone(activeChat()?.spatialInputs || {}),
+      ...structuredClone(Object.fromEntries(Object.entries(activeChat()?.spatialInputs || {}).filter(([key]) => key !== "$scene"))),
       [data.workflowProfileId]: spatialInputsFromSnapshot(data.generationSnapshot, {
         ...profile, resultNodeIds: data.resultNodeIds?.length ? data.resultNodeIds : profile?.resultNodeIds,
       }),
@@ -7685,17 +7676,14 @@ function collectRevisionPayload(
 function captureGenerationQueueSettings(action, chat = activeChat()) {
   const profile = selectedWorkflowProfile(action);
   return {
-    spatialInputs: spatialValue(chat, profile),
+    ...sceneGenerationInputs(chat, profile),
     additionalInputSelections: structuredClone(state.additionalInputSelections),
     originChatId: chat?.id || null,
     workflowProfileId: profile?.id || null,
     loraState: structuredClone(generationLoraState(profile)),
     modelState: structuredClone(generationModelState(profile)),
     sourceImage: action === "create" ? null : editingSource(null, chat),
-    referenceImage: action === "edit" && supportsEditReference(profile) ? normalizeImageReference(chat?.editReferenceImage) : null,
-    workflowReferenceInputs: workflowReferenceValues(chat, profile),
     referenceContractKey: referenceContractKey(profile),
-    qwenReferences: (qwenReferenceAdapter(profile) || structureAdapter(profile)) ? normalizeQwenReferences(chat?.qwenEditReferences) : [],
     randomizeSeed: state.panel?.querySelector("#promptstudio-randomize-seed")?.checked === true,
     secondaryInstructionsOverride: state.panel?.querySelector("#promptstudio-secondary-instructions")?.value || "",
     resolutionOverride: structuredClone(resolutionSettings()),
@@ -8759,6 +8747,16 @@ async function queueGeneration({
     operationMessage.operationPhase = "submitted";
   }
   assertSupportedWorkflow(generationSnapshot);
+  // Resolve omitted inputs before any asynchronous prompt preparation.
+  // Explicit settings and exact replay already own their submitted values.
+  const submittedProfile = workflowProfileById(workflowProfileId) || selectedWorkflowProfile(action);
+  if (!generationSnapshot && [spatialInputs, workflowReferenceInputs, qwenReferences, referenceImage].includes(undefined)) {
+    const scene = sceneGenerationInputs(chat, submittedProfile);
+    if (spatialInputs === undefined) spatialInputs = scene.spatialInputs;
+    if (workflowReferenceInputs === undefined) workflowReferenceInputs = scene.workflowReferenceInputs;
+    if (qwenReferences === undefined) qwenReferences = scene.qwenReferences;
+    if (referenceImage === undefined) referenceImage = scene.referenceImage;
+  }
   if (directMainInput && !generationSnapshot) {
     const response = await api.fetchApi("/promptstudio/prompt-studio/prepare-main-prompt", {
       method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({prompt: mainPrompt}),
@@ -8796,12 +8794,10 @@ async function queueGeneration({
     throw new Error("The stored generation snapshot is invalid.");
   }
   const replayExactGeneration = Boolean(storedGenerationSnapshot);
-  const submittedProfile = workflowProfileById(workflowProfileId) || selectedWorkflowProfile(action);
-  const submittedSpatialInputs = structuredClone(spatialInputs === undefined ? spatialValue(chat, submittedProfile) : spatialInputs);
+  const submittedSpatialInputs = structuredClone(spatialInputs);
   const submittedAdditionalInputs = structuredClone(additionalInputSelections ?? state.additionalInputSelections);
   const referenceState = normalizeReferenceState({
-    workflowReferenceInputs: workflowReferenceInputs === undefined ? workflowReferenceValues(chat, submittedProfile) : workflowReferenceInputs,
-    qwenReferences: qwenReferences === undefined && (qwenReferenceAdapter(submittedProfile) || structureAdapter(submittedProfile)) ? chat?.qwenEditReferences : qwenReferences,
+    workflowReferenceInputs, qwenReferences,
     qwenInstruction, editPromptModel, qwenPosePromptVersion,
     referenceContractKey: submittedReferenceContractKey ?? referenceContractKey(submittedProfile),
   });
@@ -8809,7 +8805,7 @@ async function queueGeneration({
     throw new Error("Wait for the reference image to finish uploading.");
   }
   // Capture before workflow refresh or model handoff can yield to another turn.
-  let reference = action === "edit" ? normalizeImageReference(referenceImage === undefined && !replayExactGeneration ? chat?.editReferenceImage : referenceImage) : null;
+  let reference = action === "edit" ? normalizeImageReference(referenceImage) : null;
   if (!replayExactGeneration && referenceGrounding && !referenceContextMatches(referenceGrounding, {sourceImage: sourceImage || editingSource(null, chat), referenceImage: reference})) {
     throw new Error("The analyzed base or reference image changed. Submit the edit instruction again.");
   }
@@ -9345,7 +9341,7 @@ async function generateDirectPrompt(action = selectedAction(), {repeat = false} 
   if (!prompt) return setStatus("Enter a prompt before generating.", "warning");
   const chat = activeChat();
   const directReferenceEdit = action === "edit" && chat?.initialized
-    && supportsEditReference(selectedWorkflowProfile(action)) && Boolean(chat.editReferenceImage);
+    && Boolean(activeEditReferenceContext(chat));
   const mainPrompt = directReferenceEdit ? state.mainPrompt : prompt;
   const finalPrompt = directReferenceEdit ? state.currentPrompt : prompt;
   const previousVersion = state.versions[state.versionIndex];
@@ -13118,7 +13114,8 @@ function applicableStudioControlOptions() {
 }
 
 function activeEditReferenceContext(chat) {
-  return selectedAction() === "edit" && supportsEditReference(selectedWorkflowProfile("edit")) && chat?.editReferenceImage
+  const profile = selectedWorkflowProfile("edit");
+  return selectedAction() === "edit" && supportsEditReference(profile) && !sceneEditorDisabled(chat, profile) && chat?.editReferenceImage
     ? {sourceImage: editingSource(null, chat), referenceImage: normalizeImageReference(chat.editReferenceImage)} : null;
 }
 
@@ -13200,9 +13197,10 @@ function beginOrContinueStudioDiscussion(chat, reference = null) {
 
 function currentStudioHelpContext(chat = activeChat()) {
   const mode = selectedAction();
+  const profile = selectedWorkflowProfile(mode);
   const select = state.panel?.querySelector(`#promptstudio-${mode}-workflow`);
   return {
-    ...workflowHelpFacts(selectedWorkflowProfile(mode), chat || {}, mode),
+    ...workflowHelpFacts(profile, sceneEditorDisabled(chat, profile) ? {} : chat || {}, mode),
     ...helpControlLabels(state.panel),
     auto_generate: state.panel?.querySelector("#promptstudio-auto-generate")?.checked !== false,
     llm_amplification: useLlmAmplification(),
@@ -13775,9 +13773,10 @@ function commitSemanticEditReferences(chat, settings) {
       throw new Error("The source, workflow or references changed while preparing this edit. Send it again for the current inputs.");
     }
   }
-  chat.qwenEditReferences = normalizeQwenReferences(settings.qwenReferences);
+  const entries = normalizeQwenReferences(settings.qwenReferences);
+  if (!settings.sceneEditorDisabled) chat.qwenEditReferences = entries;
   if (settings.semanticAttachment) {
-    const entry = chat.qwenEditReferences.find(item => item.semanticTurn);
+    const entry = entries.find(item => item.semanticTurn);
     appendMessage("system", `Reference assigned: ${REFERENCE_ROLES[entry?.role] || entry?.role} · ${entry?.instruction}`, {chatId: chat.id});
     if (imageReferenceKey(state.mainPastedImagesByChat.get(chat.id)) === imageReferenceKey(settings.semanticAttachment)
         || (chat.id === state.activeChatId && imageReferenceKey(state.mainPastedImage) === imageReferenceKey(settings.semanticAttachment))) {
@@ -14674,7 +14673,7 @@ function buildPanel() {
             <input type="file" accept="image/*" aria-label="Edit reference image file" hidden />
             <button type="button" class="promptstudio-edit-reference-choose" aria-label="Upload edit reference image (optional)">
               <img alt="" hidden />
-              <span class="promptstudio-edit-reference-empty" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 16l5-5 4 4 3-3 4 4M15 8h.01" /></svg><span>Reference</span></span>
+              <span class="promptstudio-edit-reference-empty" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 16l5-5 4 4 3-3 4 4M15 8h.01" /></svg></span>
               <small>Optional</small>
             </button>
             <button type="button" class="promptstudio-edit-reference-remove" aria-label="Remove edit reference image" title="Remove reference" hidden>×</button>
@@ -15343,17 +15342,22 @@ function buildPanel() {
     state.consultHistoryWasNearEnd = historyIsNearEnd(consultHistory);
   }, { passive: true });
   editReferenceController = createEditReferenceController({
+    sceneEditor: {dimensions: () => spatialDimensions(resolutionSettings()), imageReferenceWithDimensions,
+      recentChats: owner => orderedChatRecords().filter(chat => chat.id !== owner.id && !chat.plotId
+        && (chat.messages?.length || chat.messageCount)).slice(0,20).map(({id,title})=>({id,title})),
+      loadChatDetail,
+      save: () => {saveChats(); refreshRenderedImageSources(); refreshStudioStatus();}},
     fetchApi: api.fetchApi.bind(api), sourceImage: () => editingSource(null, activeChat()),
     analysisSettings: () => collectRevisionPayload("", "render", "", "", null),
-    guideDimensions: async () => {
+    guideDimensions: async (editorSource) => {
       const profile = selectedWorkflowProfile();
-      const source = profile?.kind === "edit" ? await imageReferenceWithDimensions(editingSource(null, activeChat())) : null;
+      const source = profile?.kind === "edit" ? await imageReferenceWithDimensions(editorSource) : null;
       return {resolution: {...resolutionSettings(), resolution_width: source?.width || 0, resolution_height: source?.height || 0}};
     },
     panel, activeChat, findChat: id => state.chats.find(chat => chat.id === id), selectedAction,
-    selectedProfile: () => selectedWorkflowProfile(selectedAction()),
+    selectedProfile: () => isPlotChat(activeChat()) ? plotProfile() : selectedWorkflowProfile(selectedAction()),
     upload: uploadPromptStudioImage, imageUrl: imageReferenceUrl,
-    beforeChange: chat => stageChatFields(chat, ["qwenEditReferences", "workflowReferences", "editReferenceImage"]),
+    beforeChange: chat => stageChatFields(chat, ["qwenEditReferences", "workflowReferences", "editReferenceImage", "spatialInputs"]),
     changed: chat => { chat.updatedAt = Date.now(); },
     refresh: updateComposeMode, report: setStatus,
     clearChatDropState: () => {

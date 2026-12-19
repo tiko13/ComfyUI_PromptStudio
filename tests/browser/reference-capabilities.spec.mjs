@@ -38,13 +38,13 @@ try {
     chat.qwenEditReferences=Array.from({length:16},(_,i)=>({id:'ref'+i,image:{filename:'ref'+i+'.png',type:'input',subfolder:''},role:'texture',instruction:''}));
     m.updateComposeMode();
   });
-  const tile=page.locator('#promptstudio-edit-reference');await tile.getByRole('button',{name:'References',exact:true}).click();
-  const dialog=page.getByRole('dialog',{name:'References',exact:true});
+  const tile=page.locator('#promptstudio-edit-reference');await tile.getByRole('button',{name:'Scene editor',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Scene editor',exact:true});
   assert.match(await dialog.textContent(),/16\/16/);assert.ok(await dialog.getByRole('button',{name:'Add reference images'}).isDisabled());
   assert.equal(await dialog.getByRole('combobox',{name:'Role for reference 1',exact:true}).inputValue(),'texture');
   await dialog.getByRole('button',{name:'Done',exact:true}).click();
   await page.evaluate(()=>{document.querySelector('#promptstudio-edit-workflow').value='custom2';document.querySelector('#promptstudio-edit-workflow').dispatchEvent(new Event('change',{bubbles:true}));window.test.m.updateComposeMode();});
-  await tile.getByRole('button',{name:'References',exact:true}).click();assert.match(await dialog.textContent(),/up to 2 references/);
+  await tile.getByRole('button',{name:'Scene editor',exact:true}).click();assert.match(await dialog.textContent(),/up to 2 references/);
   assert.equal(await page.evaluate(()=>window.test.state.chats.find(c=>c.id===window.test.state.activeChatId).qwenEditReferences.length),16);
   await dialog.getByRole('button',{name:'Done',exact:true}).click();
   await page.evaluate(async()=>{

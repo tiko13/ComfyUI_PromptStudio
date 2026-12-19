@@ -29,8 +29,8 @@ try {
  assert.equal(output.ps_structure_apply.inputs.strength,.65);
  assert.equal(output.ps_structure_guide.inputs.fit,"crop");
  assert.equal(output.e.inputs["images.image_1"],undefined,"A structural guide must not become a semantic edit reference");
- await page.locator("#promptstudio-edit-reference").getByRole("button",{name:"References",exact:true}).click();
- const dialog=page.getByRole("dialog",{name:"References",exact:true});
+ await page.locator("#promptstudio-edit-reference").getByRole("button",{name:"Scene editor",exact:true}).click();
+ const dialog=page.getByRole("dialog",{name:"Scene editor",exact:true});
  assert.match(await dialog.textContent(),/1\/10/);
  await dialog.getByLabel("Use for reference 1",{exact:true}).selectOption("both");
  await dialog.getByLabel("Role for reference 1",{exact:true}).selectOption("object");
@@ -45,6 +45,16 @@ try {
  assert.deepEqual(combined.output.s.inputs.latent_image,["latent",0]);
  assert.match(combined.output.p.inputs.prompt,/object from <image1>/);
  assert.equal(combined.output.e.inputs["images.image_2"],undefined);
+ const editor=page.getByRole("button",{name:"Scene editor",exact:true});
+ await editor.click({button:"right"});
+ assert.equal(await editor.innerText(),"Scene editor\nDisabled");
+ await page.evaluate(()=>guideQueueTest.m.queueGeneration({action:"create",executionPrompt:"A red teapot",finalPrompt:"A red teapot",independent:true}));
+ const bypassed=await page.evaluate(()=>window.controlnetQueued.output);
+ assert.equal(bypassed.ps_structure_apply,undefined);
+ assert.equal(bypassed.e.inputs["images.image_1"],undefined);
+ assert.equal(bypassed.p.inputs.prompt,"A red teapot");
+ await editor.click({button:"right"});
+ assert.equal(await page.evaluate(()=>guideQueueTest.m.captureGenerationQueueSettings("create").qwenReferences[0].use),"both");
  await page.evaluate(async()=>{
   const {m,chat}=guideQueueTest;chat.qwenEditReferences[0].use="reference";
   await m.queueGeneration({...m.captureGenerationQueueSettings("create"),action:"create",executionPrompt:window.controlnetQueued.output.p.inputs.prompt,finalPrompt:"A red teapot",independent:true});
