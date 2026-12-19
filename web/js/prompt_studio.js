@@ -7588,9 +7588,16 @@ function syncLlmProviderControls({ refreshModels = false } = {}) {
 }
 
 async function loadConfig({refreshModels = true} = {}) {
-  const response = await api.fetchApi("/promptstudio/prompt-studio/config", {cache: "no-store"});
-  if (!response.ok) throw new Error(`Could not load Prompt Studio configuration (${response.status}).`);
-  state.config = await response.json();
+  const popup = window.frameElement?.id === "promptstudio-standalone-host" ? window.parent : state.popup;
+  const snapshot = !state.config && refreshModels && popup?.__promptstudioBootstrapConfig;
+  if (snapshot) delete popup.__promptstudioBootstrapConfig;
+  if (snapshot?.expires > Date.now() && Array.isArray(snapshot.config?.profiles)) {
+    state.config = structuredClone(snapshot.config);
+  } else {
+    const response = await api.fetchApi("/promptstudio/prompt-studio/config", {cache: "no-store"});
+    if (!response.ok) throw new Error(`Could not load Prompt Studio configuration (${response.status}).`);
+    state.config = await response.json();
+  }
   const settings = normalizeStudioSettings(activeChat()?.studioSettings || getSettings());
   setOptions("promptstudio-profile", state.config.profiles, settings.model_profile);
   setOptions("promptstudio-style", state.config.styles, settings.style_preset);

@@ -22,6 +22,8 @@ try {
   await page.locator('#promptstudio-image-mount #promptstudio-prompt-studio:visible').waitFor();
   const host = await (await page.locator('#promptstudio-standalone-host').elementHandle()).contentFrame();
   await page.waitForFunction(() => document.querySelector('#promptstudio-standalone-host').hasAttribute('data-attached'));
+  assert.equal(fixture.requests.filter(r => r.path === '/promptstudio/prompt-studio/config').length, 1,
+    'The embedded host reuses the fresh config from standalone readiness');
   assert.equal(await host.evaluate(async () => (await import('/scripts/app.js')).app.canvas.is_rendering), false);
   assert.equal(await page.locator('#promptstudio-standalone-host').evaluate(el => getComputedStyle(el).contentVisibility), 'hidden');
   const paints = await host.evaluate(() => window.graphPaints);

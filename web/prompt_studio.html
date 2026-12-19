@@ -125,6 +125,13 @@
             || !Array.isArray(extensions) || !extensions.some(path =>
               typeof path === "string" && path.split("?")[0] === "/extensions/ComfyUI_PromptStudio/js/prompt_studio.js")
             || !Array.isArray(config?.profiles)) throw new Error("Studio services are starting");
+        // The embedded host can consume this same-origin response once on attach.
+        // Leave explicit refreshes and slower reconnects on the normal fetch path.
+        const snapshot = {config, expires: Date.now() + 5000};
+        window.__promptstudioBootstrapConfig = snapshot;
+        setTimeout(() => {
+          if (window.__promptstudioBootstrapConfig === snapshot) delete window.__promptstudioBootstrapConfig;
+        }, 5000);
         if (videoMode) {
           const video = await readJson("/promptstudio/prompt-studio/video-status", signal);
           // Missing/disabled companions must still reach the shell's recovery UI.

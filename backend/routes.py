@@ -6831,6 +6831,10 @@ async def prompt_studio_config_revisions(request):
 
 @PromptServer.instance.routes.get("/promptstudio/prompt-studio/config")
 async def prompt_studio_config(request):
+    return await asyncio.to_thread(_studio_config_response)
+
+
+def _studio_config_response():
     import comfy.samplers
 
     additional_instruction_templates = _load_additional_instruction_templates()
