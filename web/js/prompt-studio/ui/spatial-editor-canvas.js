@@ -1,5 +1,7 @@
+import {resolveAttachments} from "../generation/scene-attachments.js";
+
 // Keep pointer capture on the stable viewport while the selection UI changes.
-export function bindSpatialCanvas({canvas, viewport, ownerDocument, getState, snapshot, select, refreshSelection, render, finish, cancel, pan, chooseOverlap}) {
+export function bindSpatialCanvas({canvas, viewport, ownerDocument, getState, snapshot, select, refreshSelection, render, finish, cancel, pan, chooseOverlap, size}) {
   const win = ownerDocument.defaultView;
   let space = false, gesture = null, frame = 0;
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -41,6 +43,13 @@ export function bindSpatialCanvas({canvas, viewport, ownerDocument, getState, sn
       box: item ? [...canvas.children].find(b => b.dataset.id === item.id) : null,
       layoutWidth: canvas.clientWidth, layoutHeight: canvas.clientHeight,
       pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY, pan: {...state.pan}, nextPan: {...state.pan}, moved: false};
+    if (!panning && !drawing && state.draft.elements.some(e => e.attachment)) {
+      const parents = new Set(edge ? [item.id] : moving.map(m => m.item.id));
+      const boxes = new Map([...canvas.children].map(box => [box.dataset.id,box]));
+      gesture.followers = state.draft.elements.filter(e => parents.has(e.attachment?.parent)).map(child => ({
+        child, box:boxes.get(child.id), original:{x:child.x,y:child.y},
+      }));
+    }
     for (const entry of moving) if (entry.box) entry.box.style.willChange = "transform";
     viewport.setPointerCapture(event.pointerId);
   }
@@ -49,6 +58,12 @@ export function bindSpatialCanvas({canvas, viewport, ownerDocument, getState, sn
     const g = gesture; if (!g) return;
     if (g.panning) {pan(g.nextPan); return;}
     if (!g.box) return;
+    if (g.followers?.length) {
+      resolveAttachments(getState().draft.elements, size, g.before.draft.elements);
+      for (const {child,original,box} of g.followers) {
+        box.style.transform = "translate("+(child.x-original.x)*g.layoutWidth+"px,"+(child.y-original.y)*g.layoutHeight+"px)";
+      }
+    }
     if (!g.edge && !g.drawing) {
       for (const {item, original, box} of g.moving) if (box) box.style.transform = `translate(${(item.x - original.x) * g.layoutWidth}px, ${(item.y - original.y) * g.layoutHeight}px)`;
     } else {
@@ -92,6 +107,7 @@ export function bindSpatialCanvas({canvas, viewport, ownerDocument, getState, sn
     if (frame) {win.cancelAnimationFrame(frame); frame = 0;}
     if (!abort) paint(); // Commit the last event even if pointerup precedes the frame.
     gesture = null;
+    for (const {box} of g.followers || []) box.style.transform = "";
     if (g.box) {g.box.style.transform = ""; g.box.style.willChange = "";}
     for (const {box} of g.moving) if (box) {box.style.transform = ""; box.style.willChange = "";}
     if (viewport.hasPointerCapture(g.pointerId)) viewport.releasePointerCapture(g.pointerId);

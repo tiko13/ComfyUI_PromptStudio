@@ -30,6 +30,8 @@
 .ps-spatial-editor button[aria-pressed=true], .ps-spatial-editor button[aria-selected=true] { background: #25425b; border-color: #8bc8f8; color: #d3ebff; }
 .ps-spatial-editor button.ps-spatial-primary { background: #acd9ff; color: #10263a; border-color: #acd9ff; font-weight: 650; padding-inline: 20px; }
 .ps-spatial-editor button.ps-spatial-primary:hover { background: #cee8ff; }
+.ps-spatial-editor button.ps-scene-reset { background: #b32635; border-color: #e5606b; color: white; font-weight: 600; }
+.ps-spatial-editor button.ps-scene-reset:hover:enabled { background: #ca3040; border-color: #ff929a; }
 .ps-spatial-editor button.ps-spatial-delete { color: #ffbdbe; }
 .ps-spatial-editor :focus-visible { outline: 2px solid var(--spatial-accent); outline-offset: 3px; }
 .ps-spatial-header, .ps-spatial-topbar, .ps-spatial-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex: none; padding: 16px 22px; }
@@ -40,7 +42,7 @@
 .ps-spatial-panel-tools { margin-left: auto; }
 .ps-spatial-muted, .ps-spatial-editor small { color: var(--spatial-muted); font-size: 12px; }
 .ps-spatial-more { position: relative; }
-.ps-spatial-menu { position: absolute; right: 0; top: calc(100% + 8px); width: 270px; z-index: 20; padding: 12px; background: #242e3d; border: 1px solid #55647b; border-radius: 10px; box-shadow: 0 12px 32px #0007; }
+.ps-spatial-menu { max-height: min(70dvh, 650px); overflow: auto; position: absolute; right: 0; top: calc(100% + 8px); width: 270px; z-index: 20; padding: 12px; background: #242e3d; border: 1px solid #55647b; border-radius: 10px; box-shadow: 0 12px 32px #0007; }
 .ps-spatial-menu button { display: block; width: 100%; text-align: left; margin-bottom: 8px; }
 .ps-spatial-menu p { margin-bottom: 0; }
 .ps-spatial-overlap-menu { position: absolute; z-index: 30; width: min(300px, calc(100% - 16px)); max-height: min(320px, calc(100% - 16px)); overflow: auto; padding: 10px; background: #242e3d; border: 1px solid #71849e; border-radius: 10px; box-shadow: 0 12px 32px #0009; }
@@ -84,6 +86,10 @@
 .ps-spatial-canvas-hint { flex: none; color: var(--spatial-muted); font-size: 12px; padding: 10px 16px; margin: 0 !important; border-top: 1px solid #293343; }
 .ps-spatial-canvas-empty { position: absolute; inset: 0; display: grid; place-content: center; padding: 25px; text-align: center; color: var(--spatial-muted); pointer-events: none; }
 .ps-spatial-field { display: grid; gap: 7px; margin: 0 0 15px; font-size: 13px; }
+.ps-pose-filter > span { display: flex; justify-content: space-between; gap: 6px; }
+.ps-pose-filter strong { color: var(--spatial-accent); font-variant-numeric: tabular-nums; }
+.ps-spatial-editor .ps-pose-filter input[type=range] { width: 100%; margin: 0; padding: 0; accent-color: var(--spatial-accent); cursor: pointer; }
+.ps-pose-filter small { font-size: 12px; }
 .ps-spatial-field:has(input[type=checkbox]) { display: flex; align-items: center; flex-direction: row-reverse; justify-content: flex-end; }
 .ps-spatial-editor input, .ps-spatial-editor textarea, .ps-spatial-editor select { min-width: 0; max-width: 100%; width: 100%; font: inherit; color: #e7edf6; background: #141c27; border: 1px solid #506078; border-radius: 7px; padding: 9px 10px; }
 .ps-spatial-editor input[type=checkbox] { width: 17px; height: 17px; accent-color: #9ad1ff; }
@@ -112,6 +118,8 @@
 .ps-spatial-drop.is-over { background: #25425b; border-color: #acd9ff; }
 .ps-spatial-inspector > button { margin-bottom: 14px; }
 .ps-spatial-warning { padding: 10px; background: #473a23; border-radius: 7px; color: #ffe2a0; }
+.ps-scene-source-change { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 6px 12px; font-size: 13px; }
+.ps-scene-source-change .ps-spatial-field { margin: 0; cursor: pointer; }
 .ps-spatial-footer { border-top: 1px solid var(--spatial-border); padding-block: 12px; }
 .ps-spatial-feedback { display: grid; gap: 3px; font-size: 12px; min-width: 0; }
 .ps-spatial-feedback [role=status] { color: #bbdcf8; overflow-wrap: anywhere; }
@@ -144,4 +152,68 @@
   .ps-spatial-canvas-hint { font-size: 11px; }
   .ps-spatial-feedback { font-size: 11px; }
   .ps-spatial-resize::after { inset: -9px; }
+}
+
+.ps-spatial-editor .ps-scene-references { width: 100%; height: 100%; max-height: none; overflow: auto; border: 0; border-radius: 0; }
+.ps-scene-references .ps-reference-body { max-width: 780px; margin: auto; }
+.ps-scene-source { display: flex; align-items: center; gap: 12px; padding: 10px 0; overflow-wrap: anywhere; }
+.ps-scene-source img, .ps-scene-thumb { width: 84px; height: 84px; object-fit: contain; border-radius: 6px; background: #14151a; }
+.ps-scene-skeleton { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.ps-spatial-editor.ps-scene-assist { width: min(540px, 96vw); height: auto; max-height: 94dvh; }
+.ps-assist-body { padding: clamp(12px, 3vw, 22px); overflow: auto; overflow-wrap: anywhere; }
+.ps-assist-body .ps-spatial-canvas { margin: 0 auto 12px; pointer-events: none; overflow: hidden; }
+.ps-assist-body .ps-spatial-background { object-fit: contain; opacity: .8; }
+.ps-assist-body .ps-spatial-box { cursor: default; }
+.ps-assist-body .ps-spatial-box-label { margin: 1px; font-size: 11px; }
+.ps-scene-assist textarea { display: block; min-height: 80px; margin-block: 10px; }
+.ps-assist-body ul { padding-left: 20px; margin: 0; }
+.ps-assist-body li { margin-top: 6px; }
+.ps-assist-body [role=status] { color: var(--spatial-accent); }
+.ps-scene-assist .ps-spatial-footer { gap: 6px; flex-wrap: wrap; }
+.ps-scene-assist .ps-spatial-footer button { padding-inline: clamp(6px, 2vw, 12px); }
+.ps-scene-assist .ps-spatial-footer button:first-child { margin-right: auto; }
+.ps-spatial-editor.ps-recent-generations { width: min(680px, 96vw); height: auto; max-height: 92dvh; padding: 16px; }
+.ps-recent-generations .ps-spatial-header { padding: 0 0 12px; border-bottom: 0; }
+.ps-recent-generations select { flex: none; }
+.ps-recent-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(126px, 46%), 1fr)); grid-auto-rows: max-content; gap: 10px; overflow: auto; padding: 4px; }
+.ps-recent-grid button { display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; gap: 6px; min-width: 0; padding: 6px; }
+.ps-recent-grid img { width: 100%; height: clamp(90px, 17dvh, 156px); object-fit: contain; border-radius: 4px; background: #141c27; }
+.ps-recent-grid span { font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: rtl; }
+.ps-scene-references .ps-reference-body > button[data-focus="Recent generations"] { margin-top: 12px; }
+
+.ps-spatial-menu input, .ps-spatial-menu select { width: 100%; margin-bottom: 8px; }
+.ps-scene-editor .ps-spatial-header { padding-block: 10px; }
+.ps-scene-editor .ps-spatial-topbar { padding-block: 6px; background: #171e28; }
+.ps-scene-editor [role=tablist] { gap: 2px; }
+.ps-scene-editor [role=tab] { border-color: transparent; background: transparent; color: #b7c4d6; }
+.ps-scene-editor [role=tab][aria-selected=true] { border-color: transparent; background: #263c51; color: #d3ebff; box-shadow: inset 0 -2px #90cbfa; }
+.ps-scene-editor .ps-spatial-inspector > .ps-spatial-toolbar { margin-bottom: 12px; }
+.ps-scene-editor .ps-spatial-canvas-tools { padding-block: 8px; }
+.ps-scene-sources { margin-top: 16px; }
+.ps-scene-sources h3 { margin-bottom: 6px; }
+.ps-scene-sources .ps-reference-add { min-height: 84px; background: #171e28; border-color: #6984a1; color: #c9e5ff; }
+.ps-scene-source .ps-spatial-toolbar { margin: 6px 0; }
+.ps-scene-references .ps-reference-detail > .ps-spatial-toolbar { margin-block: 8px; }
+@media (max-width: 760px) {
+  .ps-scene-editor .ps-spatial-header { padding-block: 6px; }
+  .ps-scene-editor .ps-spatial-topbar { display: grid; grid-template-columns: auto 1fr; gap: 4px; padding: 4px 8px; }
+  .ps-scene-editor [role=tablist] { grid-column: 1 / -1; flex-wrap: nowrap; }
+  .ps-scene-editor [role=tab] { flex: 1; white-space: nowrap; padding-inline: 5px; }
+  .ps-scene-editor .ps-spatial-panel-tools { justify-content: flex-end; gap: 4px; }
+  .ps-scene-history { gap: 4px; }
+  .ps-scene-history button { font-size: 0; min-width: 40px; }
+  .ps-scene-history button::after { content: attr(data-icon); font: 20px/1 system-ui; }
+  .ps-scene-editor .ps-spatial-canvas-tools { flex-wrap: nowrap; overflow-x: auto; gap: 4px; padding: 6px; }
+  .ps-scene-editor .ps-spatial-canvas-tools > * { flex: none; }
+  .ps-scene-editor .ps-spatial-zoom { gap: 4px; margin-left: auto; }
+  .ps-scene-editor .ps-spatial-zoom button { min-width: 36px; }
+  .ps-scene-editor .ps-spatial-canvas-hint, .ps-scene-editor .ps-spatial-zoom span { display: none; }
+  .ps-scene-editor .ps-spatial-footer { padding: 6px 8px; flex-wrap: wrap; }
+  .ps-scene-editor .ps-spatial-footer .ps-spatial-toolbar { margin-left: auto; max-width: 100%; gap: 5px; }
+  .ps-scene-editor .ps-spatial-footer button { padding-inline: clamp(4px, 2vw, 10px); }
+  .ps-scene-editor .ps-spatial-feedback { max-height: 84px; overflow: auto; }
+}
+@media (max-height: 520px) {
+  .ps-scene-editor .ps-spatial-header, .ps-scene-editor .ps-spatial-footer { padding-block: 3px; }
+  .ps-scene-editor .ps-spatial-canvas-hint { display: none; }
 }

@@ -1,0 +1,7 @@
+---
+{"id":"scene-tools","topic":"scene-tools","studio":"shared","summary":"Attach props or text to joints, Move limb with inverse kinematics, background masks and Scene Mask (PS_SceneMask)."}
+---
+In Image Studio open Scene editor > Scene. Select an object or text box and choose a character under Attach to. Anchor it to the box center or a visible body joint. Drag the prop to adjust its offset. Reset offset centers it again. Detach leaves it in place. Removing the character or hiding the anchor releases the attachment. Duplicate a character and prop together to keep them linked.
+In Edit pose choose Joints > Move limb. Drag a wrist or ankle or use arrow keys. The shoulder or hip stays fixed and both bone lengths are preserved. Alt reverses the bend. All three joints must be visible. Use Move joint for free placement.
+On compatible Edit graphs, use Control maps > Edit background mask. Review all people and paint props before Apply mask, then Apply changes. Changes to a pose or attached prop require another review. The mask stays with the edit workflow.
+For custom graphs connect Scene Input to Scene Mask (PS_SceneMask) and wire Prompt Slot width and height. Choose boxes, bodies, or bodies and props. Leave element_id blank for all or copy the ComfyUI element ID from Properties. White selects the region. Use the active flag to bypass empty masks. Body estimates require enough visible joints. Review before inpainting.
