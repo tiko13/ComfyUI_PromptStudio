@@ -20,3 +20,16 @@ export function normalizeImageReference(value) {
   }
   return normalized;
 }
+
+// Keep the newest-first order shared with the "latest image" prompt context.
+export function* completedImages(chat) {
+  const messages = Array.isArray(chat?.messages) ? chat.messages : [];
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i];
+    if (message?.generationState !== "complete" || !Array.isArray(message.images)) continue;
+    for (let j = message.images.length - 1; j >= 0; j--) {
+      const image = normalizeImageReference(message.images[j]);
+      if (image) yield {message, image};
+    }
+  }
+}

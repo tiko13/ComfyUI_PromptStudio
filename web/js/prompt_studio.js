@@ -165,7 +165,7 @@ import {
   validatePlotDraft,
   validPlotInput,
 } from "./prompt-studio/plot/model.js";
-import { normalizeImageReference } from "./prompt-studio/chat/image-reference.js";
+import { completedImages, normalizeImageReference } from "./prompt-studio/chat/image-reference.js";
 import { createChatModel } from "./prompt-studio/chat/model.js";
 import { createChatStoreController } from "./prompt-studio/chat/store-controller.js";
 import { openHistoryStorage } from "./prompt-studio/ui/history-storage.js";
@@ -5473,17 +5473,7 @@ function latestGeneratedImage(chat = activeChat()) {
 }
 
 function latestGeneratedContext(chat = activeChat()) {
-  const messages = Array.isArray(chat?.messages) ? chat.messages : [];
-  for (let messageIndex = messages.length - 1; messageIndex >= 0; messageIndex -= 1) {
-    const message = messages[messageIndex];
-    if (message?.generationState !== "complete") continue;
-    const images = Array.isArray(message.images) ? message.images : [];
-    for (let imageIndex = images.length - 1; imageIndex >= 0; imageIndex -= 1) {
-      const reference = normalizeImageReference(images[imageIndex]);
-      if (reference) return { message, image: reference };
-    }
-  }
-  return null;
+  return completedImages(chat).next().value || null;
 }
 
 function refreshLatestImageContextControl() {
