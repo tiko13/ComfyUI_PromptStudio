@@ -5784,7 +5784,7 @@ body.promptstudio-popout-body #promptstudio-prompt-studio.promptstudio-chats-ope
 #promptstudio-prompt-studio .promptstudio-edit-reference-empty { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; }
 #promptstudio-prompt-studio .promptstudio-edit-reference-empty svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
 #promptstudio-prompt-studio .promptstudio-edit-reference-choose small { font-size: 10px; line-height: 1.2; }
-#promptstudio-prompt-studio .ps-scene-trigger small { white-space: nowrap; }
+#promptstudio-prompt-studio .ps-scene-trigger small { max-width: 100%; white-space: normal; }
 #promptstudio-prompt-studio .ps-scene-active, .ps-scene-tooltip .ps-scene-active { display: block; color: var(--ps-success, #78d99a); font-weight: 600; }
 #promptstudio-prompt-studio .ps-scene-disabled, .ps-scene-tooltip .ps-scene-disabled { display: block; color: #ff8585; font-weight: 600; }
 .ps-scene-tooltip {
@@ -5804,6 +5804,7 @@ body.promptstudio-popout-body #promptstudio-prompt-studio.promptstudio-chats-ope
 #promptstudio-prompt-studio button.promptstudio-edit-reference-remove[hidden], #promptstudio-prompt-studio .promptstudio-edit-reference img[hidden] { display: none; }
 @media (max-width: 600px) {
   #promptstudio-prompt-studio .promptstudio-edit-reference { flex-basis: 72px; }
+  #promptstudio-prompt-studio .promptstudio-edit-reference:has(.ps-scene-trigger) { flex-basis: 88px; }
   #promptstudio-prompt-studio .promptstudio-compose-input-row { gap: 6px; }
   #promptstudio-prompt-studio .promptstudio-edit-reference-empty svg { width: 18px; height: 18px; }
 }

@@ -67,6 +67,14 @@ try {
     const editor = tile.getByRole('button', {name:'Scene editor', exact:true});
     assert.equal(await editor.innerText(), 'Scene editor\nActive', 'Saved edit references are active immediately');
     assert.ok(await editor.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight));
+    // Exercise wider fallback glyphs even on hosts with a narrow system font.
+    const wideFont = await page.addStyleTag({content: '#promptstudio-edit-reference .ps-scene-trigger small { font-family: monospace; }'});
+    try {
+      assert.ok(await editor.locator('small').evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight),
+        `Scene caption must fit with a wider fallback font at ${width}px`);
+    } finally {
+      await wideFont.evaluate(el => el.remove());
+    }
     assert.match(await input.getAttribute('placeholder'), /Optional.*reference edit/);
     assert.match(await page.locator('#promptstudio-compose-hint').textContent(), /Reference roles/);
     await editor.click({button:'right'});
