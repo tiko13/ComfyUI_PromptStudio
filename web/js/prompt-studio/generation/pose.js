@@ -6,12 +6,41 @@ export const BODY_COLORS = ["#ff0000","#ff5500","#ffaa00","#ffff00","#aaff00","#
 export const PARTS = {pose_keypoints_2d: "Body", hand_left_keypoints_2d: "Left hand", hand_right_keypoints_2d: "Right hand", face_keypoints_2d: "Face"};
 const counts = {pose_keypoints_2d: 18, hand_left_keypoints_2d: 21, hand_right_keypoints_2d: 21, face_keypoints_2d: 70};
 
+export function visibleJointBounds(person) {
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  for (const part of Object.values(person)) {
+    for (let i = 0; i < part.length; i += 3) {
+      if (!part[i + 2]) continue;
+      left = Math.min(left, part[i]); right = Math.max(right, part[i]);
+      top = Math.min(top, part[i + 1]); bottom = Math.max(bottom, part[i + 1]);
+    }
+  }
+  return left === Infinity ? null : {left, top, right, bottom};
+}
+
 // Canonical OpenPose pixel coordinates, including confidence and absent joints.
-export function normalizePose(value) {
+function readPose(value, skipEmpty) {
   if (Array.isArray(value)) value = value[0];
   const width = Number(value?.canvas_width), height = Number(value?.canvas_height);
-  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || width > 8192 || height > 8192 || !Array.isArray(value?.people) || value.people.length > 20) return null;
-  const people = value.people.map(person => Object.fromEntries(Object.entries(counts).map(([key, count]) => {
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || width > 8192 || height > 8192 || !Array.isArray(value?.people)) return null;
+  const people = [];
+  for (const person of value.people) {
+    const points = normalizePerson(person, width, height);
+    // DWPose can emit empty boxes alongside usable detections. Preserve
+    // person indices in authored poses, where hidden joints are editable.
+    if (skipEmpty && !visibleJointBounds(points)) continue;
+    if (!skipEmpty && people.length === 20) return null;
+    people.push(points);
+  }
+  return {canvas_width: width, canvas_height: height, people};
+}
+
+export function normalizePose(value) {
+  return readPose(value, false);
+}
+
+function normalizePerson(person, width, height) {
+  return Object.fromEntries(Object.entries(counts).map(([key, count]) => {
     const source = person?.[key];
     const points = [];
     for (let i = 0; i < count; i++) {
@@ -20,8 +49,29 @@ export function normalizePose(value) {
         ? [Math.min(width, x), Math.min(height, y), Math.min(1, c)] : [0, 0, 0]));
     }
     return [key, points];
-  })));
-  return {canvas_width: width, canvas_height: height, people};
+  }));
+}
+
+export const DEFAULT_POSE_THRESHOLD = 55;
+
+export function poseDetections(value, minimum = DEFAULT_POSE_THRESHOLD) {
+  const pose = readPose(value, true);
+  if (!pose) throw Error("Invalid pose data. Try a smaller crop.");
+  if (!pose.people.length) throw Error("No pose detected. Try a clearer photo.");
+  // Measure before cropping into character boxes or editing any joints.
+  const spans = pose.people.map(person => {
+    const b = visibleJointBounds(person);
+    return Math.hypot(b.right-b.left, b.bottom-b.top);
+  });
+  const largest = spans.reduce((max, span) => Math.max(max, span), 0);
+  const ratios = spans.map(span => largest ? span/largest : 1);
+  const people = pose.people.filter((_, i) => ratios[i] >= minimum/100);
+  if (people.length > 20) throw Error("More than 20 people. Raise the minimum pose size or try a smaller crop.");
+  return {data:{...pose, people}, pose, ratios, minimum};
+}
+
+export function detectedPose(value, {keepSmall = false} = {}) {
+  return poseDetections(value, keepSmall ? 0 : DEFAULT_POSE_THRESHOLD).data;
 }
 
 export function defaultPose(width = 768, height = 1024) {
@@ -79,8 +129,43 @@ export function rotatePoseJoint(pose, personIndex, part, index, angle) {
   return true;
 }
 
-export function renderPose(ctx, pose) {
-  ctx.fillStyle = "black"; ctx.fillRect(0,0,pose.canvas_width,pose.canvas_height);
+// Two-link inverse kinematics. The shoulder/hip stays fixed. Project unreachable
+// targets onto the reachable annulus and preserve the original bend direction.
+export const LIMB_ENDS = [4, 7, 10, 13];
+export function reachLimb(pose, personIndex, end, target, flip = false) {
+  const person = pose.people[personIndex];
+  if (!person || !LIMB_ENDS.includes(end) || !Number.isFinite(target.x) || !Number.isFinite(target.y)) return false;
+  const points = posePoints(person, "pose_keypoints_2d");
+  const [a,b,c] = points.slice(end-2,end+1);
+  if (!a?.visible || !b?.visible || !c?.visible) return false;
+  const l = Math.hypot(b.x-a.x,b.y-a.y), r = Math.hypot(c.x-b.x,c.y-b.y);
+  const distance = Math.hypot(target.x-a.x,target.y-a.y);
+  if (Math.min(l,r) < 1e-6) return false;
+  const angle = distance > 1e-6 ? Math.atan2(target.y-a.y,target.x-a.x) : Math.atan2(c.y-a.y,c.x-a.x);
+  const ux = Math.cos(angle), uy = Math.sin(angle);
+  const d = Math.min(l+r, Math.max(Math.abs(l-r), distance, 1e-6));
+  const along = (l*l-r*r+d*d)/(2*d);
+  const cross = (c.x-a.x)*(b.y-a.y)-(c.y-a.y)*(b.x-a.x);
+  const bend = Math.abs(cross) > 1e-6 ? Math.sign(cross) : (end === 4 || end === 10 ? 1 : -1);
+  const across = Math.sqrt(Math.max(0,l*l-along*along))*bend*(flip ? -1 : 1);
+  const joint = {x:a.x+along*ux-across*uy, y:a.y+along*uy+across*ux};
+  const tip = {x:a.x+d*ux, y:a.y+d*uy};
+  const changes = [{part:"pose_keypoints_2d",index:end-1,...joint}, {part:"pose_keypoints_2d",index:end,...tip}];
+  // Carry all visible hand points with their wrist without shortening fingers.
+  for (const p of jointRotation(person,"pose_keypoints_2d",end)?.targets || []) {
+    const data = person[p.part];
+    changes.push({...p,x:data[p.index*3]+tip.x-c.x,y:data[p.index*3+1]+tip.y-c.y});
+  }
+  if (changes.some(p => p.x < -1e-6 || p.x > pose.canvas_width+1e-6 || p.y < -1e-6 || p.y > pose.canvas_height+1e-6)) return false;
+  for (const {part,index,x,y} of changes) {
+    person[part][3*index] = Math.max(0, Math.min(pose.canvas_width,x));
+    person[part][3*index+1] = Math.max(0, Math.min(pose.canvas_height,y));
+  }
+  return true;
+}
+
+export function renderPose(ctx, pose, transparent = false) {
+  if (!transparent) {ctx.fillStyle = "black"; ctx.fillRect(0,0,pose.canvas_width,pose.canvas_height);}
   const size = Math.max(2, Math.min(pose.canvas_width,pose.canvas_height)/192);
   for (const person of pose.people) {
     const body = posePoints(person,"pose_keypoints_2d");

@@ -44,6 +44,10 @@ def capabilities():
 
 
 class QwenStructureGuide:
+    # Editable joints are UI data on an intermediate node. ComfyUI needs
+    # this flag to include them in history when PreviewImage is cached.
+    HAS_INTERMEDIATE_OUTPUT = True
+
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {"image": ("IMAGE",), "guide_type": (["pose", "depth", "edges", "sketch"],),

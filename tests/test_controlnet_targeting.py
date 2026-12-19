@@ -41,6 +41,8 @@ class GuideGeometryTests(unittest.TestCase):
         self.assertEqual(controlnet.region_pixels(dict(x=.999, y=.999, width=.001, height=.001), 10, 10), (9, 9, 1, 1))
 
     def test_editable_extraction_returns_unframed_joints_and_exact_crop(self):
+        self.assertTrue(controlnet.QwenStructureGuide.HAS_INTERMEDIATE_OUTPUT)
+        self.assertFalse(getattr(controlnet.QwenStructureGuide, "OUTPUT_NODE", False))
         utils = types.ModuleType("comfy.utils")
         utils.common_upscale = lambda pixels, w, h, *args: torch.nn.functional.interpolate(pixels, size=(h, w), mode="bilinear", align_corners=False)
         comfy = types.ModuleType("comfy")

@@ -2,11 +2,46 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {defaultPose,normalizePose,normalizePoseReference,jointRotation,rotatePoseJoint} from '../web/js/prompt-studio/generation/pose.js';
 import {normalizeQwenReferences,canReuseQwenPosePrompt,QWEN_POSE_PROMPT_VERSION} from '../web/js/prompt-studio/generation/qwen-references.js';
-import {guideGraph,applyStructureGuide} from '../web/js/prompt-studio/generation/structure-guide.js';
+import {guideGraph,applyStructureGuide,previewStructureGuide} from '../web/js/prompt-studio/generation/structure-guide.js';
 import {referenceInputsMatch,normalizeReferenceState} from '../web/js/prompt-studio/generation/reference-inputs.js';
 
 const image={filename:'edited.png',subfolder:'',type:'input'},source={...image,filename:'photo.png'};
 const data=defaultPose(),pose={data,original:data,image,sourceImage:source,sourceRegion:{x:.2,y:.1,width:.5,height:.8}};
+
+test('editable pose cache hits reuse only the exact preview and graph without a second submission',async()=>{
+ const entry={image:source,guide:{type:'pose',input:'photo',fit:'fit'}};
+ const preview={images:[{filename:'cached.png',type:'temp'}]};
+ const guide={pose_json:[JSON.stringify({data:[data],sourceRegion:pose.sourceRegion})]};
+ const cached={status:{status_str:'success',messages:[['execution_cached',{nodes:['ps_structure_guide','ps_structure_preview']}]]},
+   outputs:{ps_structure_preview:preview}};
+ const calls=[];
+ let missing=false;
+ const fetchApi=async(path,options)=>{
+  calls.push(path);
+  if(path==='/prompt'){
+   cached.prompt=[1,'current',JSON.parse(options.body).prompt];
+   return {ok:true,json:async()=>({prompt_id:'current'})};
+  }
+  if(path==='/history/current')return {ok:true,json:async()=>({current:cached})};
+  assert.equal(path,'/history?max_items=50');
+  const prior={...cached,outputs:{ps_structure_guide:guide,ps_structure_preview:preview}};
+  const otherCrop=structuredClone(prior),otherFile=structuredClone(prior);
+  otherCrop.prompt[2].ps_structure_guide.inputs.targeting='{"reference":{"width":0.5}}';
+  otherFile.outputs.ps_structure_preview.images[0].filename='different.png';
+  return {ok:true,json:async()=>({prior:missing?null:prior,otherCrop,otherFile,current:cached})};
+ };
+ const read=()=>previewStructureGuide(entry,fetchApi,{},undefined,true);
+ const recovered=await read();
+ assert.deepEqual(recovered.data,data);
+ assert.deepEqual(recovered.sourceRegion,pose.sourceRegion);
+ assert.deepEqual(calls.splice(0),['/prompt','/history/current','/history?max_items=50']);
+ missing=true;
+ await assert.rejects(read,/no editable joints/);
+ assert.equal(calls.splice(0).filter(p=>p==='/prompt').length,1);
+ cached.outputs={ps_structure_guide:guide};
+ assert.deepEqual((await read()).data,data);
+ assert.deepEqual(calls,['/prompt','/history/current']);
+});
 
 test('old image-only pose prompts refresh once while current prompts remain repeatable',()=>{
  const references=normalizeQwenReferences([{image,use:'structure',guide:{type:'pose'},pose}]);

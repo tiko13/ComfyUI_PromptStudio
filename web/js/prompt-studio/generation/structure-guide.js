@@ -1,5 +1,7 @@
 import { capabilityNode, declaredReferenceAdapter, poseInpaintAdapter } from "./workflow-capabilities.js";
 import { isStudioSampler } from "./sampling.js";
+import { poseDetections } from "./pose.js";
+import { choiceMediaKey } from "./intermediate-choice.js";
 export const GUIDE_TYPES = Object.freeze({pose: "Pose", depth: "Depth", edges: "Edges", sketch: "Sketch"});
 export const isStructureReference = entry => entry?.use === "structure" || entry?.use === "both";
 export const semanticReferences = entries => (entries || []).filter(entry => entry.use !== "structure");
@@ -94,7 +96,25 @@ export async function applyStructureGuide(snapshot, profile, references, fetchAp
   snapshot.output[adapter.sampler].inputs.model = ["ps_structure_apply", 0];
 }
 
-export async function previewStructureGuide(entry, fetchApi, dimensions, signal, editable = false) {
+// Older hosts can report only the final PreviewImage on a cache hit. Match
+// the exact cached file and submitted graph, never just the source filename.
+async function cachedPoseJson(history, image, fetchApi, signal) {
+  const cached = history.status?.messages?.some(([type, details]) =>
+    type === "execution_cached" && details?.nodes?.includes("ps_structure_preview"));
+  const graph = history.prompt?.[2];
+  if (!cached || !graph || !image?.filename) return;
+  const response = await fetchApi("/history?max_items=50", {signal, cache:"no-store"});
+  if (!response.ok) return;
+  const key = choiceMediaKey(image), signature = JSON.stringify(graph);
+  for (const job of Object.values(await response.json()).reverse()) {
+    const json = job?.outputs?.ps_structure_guide?.pose_json?.[0];
+    if (json && job.status?.status_str === "success" &&
+        choiceMediaKey(job.outputs.ps_structure_preview?.images?.[0]) === key &&
+        JSON.stringify(job.prompt?.[2]) === signature) return json;
+  }
+}
+
+export async function previewStructureGuide(entry, fetchApi, dimensions, signal, editable = false, minimum) {
   const prompt = guideGraph(entry, dimensions?.resolution ? {width: ["ps_structure_size", 2], height: ["ps_structure_size", 3]} : dimensions);
   if (dimensions?.resolution) prompt.ps_structure_size = {class_type: "KCPP_PromptSlot", inputs: {prompt: "", slot_name: "Guide preview", secondary_instructions: "", ...dimensions.resolution}};
   prompt.ps_structure_preview = {class_type: "PreviewImage", inputs: {images: ["ps_structure_guide", 0]}};
@@ -110,11 +130,16 @@ export async function previewStructureGuide(entry, fetchApi, dimensions, signal,
     const history = (await result.json())[queued.prompt_id];
     if (history?.status?.status_str === "error") throw new Error(history.status.messages?.find(([type]) => type === "execution_error")?.[1]?.exception_message || "Guide extraction failed.");
     const image = history?.outputs?.ps_structure_preview?.images?.[0];
-    if (image) {
-      if (!editable) return image;
-      const json = history.outputs?.ps_structure_guide?.pose_json?.[0];
-      if (!json) throw new Error("Editable pose data is unavailable. Restart ComfyUI to load the pose editor support.");
-      return JSON.parse(json);
+    if (!editable && image) return image;
+    const joints = history?.outputs?.ps_structure_guide?.pose_json?.[0];
+    if (editable && (joints || image || history?.status?.completed)) {
+      const json = joints || await cachedPoseJson(history, image, fetchApi, signal);
+      if (!json) throw new Error("ComfyUI returned no editable joints. Check the pose extractor in Setup or try a different crop.");
+      const result = JSON.parse(json);
+      const detections = poseDetections(result.data, minimum);
+      const {data} = detections;
+      const frame = Array.isArray(result.data) ? result.data[0] : result.data;
+      return {...result, data, detections, skipped:frame.people.length - data.people.length};
     }
     await new Promise(resolve => setTimeout(resolve, 500));
   }
