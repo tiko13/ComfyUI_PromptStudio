@@ -7434,32 +7434,37 @@ async def prompt_studio_reference_detection(request):
 @PromptServer.instance.routes.post("/promptstudio/references/objects")
 @PromptServer.instance.routes.post("/promptstudio/references/mask")
 async def prompt_studio_reference_regions(request):
+    try:
+        data = await request.json()
+        if not isinstance(data, dict):
+            raise ValueError("JSON body must be an object")
+        result = await asyncio.to_thread(_analyze_reference_region, data, request.path.endswith("/objects"))
+        return web.json_response(result)
+    except (ValueError, OSError) as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+    except Exception:
+        return web.json_response({"available": False, "reason": "Region analysis could not complete."})
+
+
+def _analyze_reference_region(data, objects):
     from . import reference_regions
     from .nodes import _prompt_studio_image_directory
     output = None
     try:
-        data = await request.json()
-        if not isinstance(data, dict): raise ValueError("JSON body must be an object")
         _,path = _parse_chat_image_reference(json.dumps(data.get("image")))
-        query = data.get("query", "") if request.path.endswith("/objects") else None
-        if request.path.endswith("/objects") and not isinstance(query,str):raise ValueError("Object query must be a string")
+        query = data.get("query", "") if objects else None
+        if objects and not isinstance(query,str):raise ValueError("Object query must be a string")
         if query is None:
             output = Path(_prompt_studio_image_directory()) / (secrets.token_hex(16) + ".png")
             output.parent.mkdir(parents=True,exist_ok=True)
-            with open(path,"rb") as stream:source_digest=hashlib.file_digest(stream,"sha256").hexdigest()
-        result = await asyncio.to_thread(reference_regions.run,path,query=query,region=data.get("region"),output=output)
+        result = reference_regions.run(path,query=query,region=data.get("region"),output=output)
         if result.get("available") and output:
             result["mask"] = {"filename":output.name,"subfolder":"","type":"promptstudio"}
-            with open(path,"rb") as stream:result["source_digest"] = hashlib.file_digest(stream,"sha256").hexdigest()
-            if result["source_digest"] != source_digest:raise ValueError("The source changed during segmentation. Create a new mask.")
-        elif output: output.unlink(missing_ok=True)
-        return web.json_response(result)
-    except (ValueError,OSError) as exc:
-        if output:output.unlink(missing_ok=True)
-        return web.json_response({"error":str(exc)},status=400)
-    except Exception:
-        if output:output.unlink(missing_ok=True)
-        return web.json_response({"available":False,"reason":"Region analysis could not complete."})
+            output = None
+        return result
+    finally:
+        if output:
+            output.unlink(missing_ok=True)
 
 
 @PromptServer.instance.routes.post("/promptstudio/references/paint-mask")
@@ -8171,6 +8176,11 @@ async def _stop_model_metadata_population(_application):
     await _civitai_library.stop()
 
 
+async def _stop_region_worker(_application):
+    from .reference_regions import _worker
+    await asyncio.to_thread(_worker.close)
+
+
 def _install_llamacpp_recovery_hook():
     on_startup = getattr(PromptServer.instance.app, "on_startup", None)
     if on_startup is not None:
@@ -8184,6 +8194,7 @@ def _install_llm_shutdown_hook():
     if on_shutdown is not None:
         on_shutdown.append(_shutdown_llm_queues)
         on_shutdown.append(_stop_model_metadata_population)
+        on_shutdown.append(_stop_region_worker)
 
 
 _LLM_COORDINATOR.native_prepare = lambda data: _prepare_shared_gpu_for_llm(data, native_node=True)
